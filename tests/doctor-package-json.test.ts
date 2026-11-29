@@ -27,6 +27,7 @@ const PKG_IDS = [
   "pkg-types",
   "pkg-bin",
   "pkg-prepack",
+  "pkg-install-scripts",
   "pkg-publish-access",
 ];
 
@@ -130,12 +131,14 @@ describe("doctor: package.json publish readiness", () => {
     const dir = await withPkg({ name: "@octo/bare" });
     const report = await runDoctor(dir);
     const r = byId(report);
-    // pkg-types, pkg-bin and pkg-prepack have nothing to check without entry points (pkg-entry flags that).
-    const vacuous = ["pkg-types", "pkg-bin", "pkg-prepack"];
+    // pkg-types, pkg-bin and pkg-prepack have nothing to check without entry points (pkg-entry flags that),
+    // and pkg-install-scripts passes without scripts.
+    const vacuous = ["pkg-types", "pkg-bin", "pkg-prepack", "pkg-install-scripts"];
     for (const id of PKG_IDS.filter((x) => !vacuous.includes(x))) expect(r[id].ok, id).toBe(false);
     expect(r["pkg-types"]).toMatchObject({ ok: true, foundAt: "package.json (no library entry)" });
     expect(r["pkg-bin"]).toMatchObject({ ok: true, foundAt: "package.json (no bin)" });
     expect(r["pkg-prepack"].ok).toBe(true);
+    expect(r["pkg-install-scripts"]).toMatchObject({ ok: true, foundAt: "package.json (no install scripts)" });
     expect(r["pkg-name-version"].detail).toContain('"version"');
     expect(r["pkg-description"].detail).toContain('"description"');
     expect(r["pkg-license"].detail).toContain('"license"');
@@ -148,7 +151,7 @@ describe("doctor: package.json publish readiness", () => {
     // Recommended only: no exit code without --strict, failure with it.
     quiet();
     await doctorCommand(dir, {});
-    expect(report.missingRecommended).toBeGreaterThanOrEqual(PKG_IDS.length - 3);
+    expect(report.missingRecommended).toBeGreaterThanOrEqual(PKG_IDS.length - 4);
     expect(formatDoctorReport(report)).toContain("⚠ publishConfig.access for scoped packages");
   });
 

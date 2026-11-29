@@ -2,7 +2,7 @@
 
 # `ossready doctor` checks
 
-`ossready doctor` runs 37 checks, 8 required and 29 recommended. 19 of them always run. The other 18 run only when they apply: 11 `package.json` checks for npm publish readiness, `workflow-actions`, `workflow-permissions`, `workflow-injection`, `workflow-untrusted-checkout`, `dependabot-actions`, `readme-badges` and `managed-files`.
+`ossready doctor` runs 38 checks, 8 required and 30 recommended. 19 of them always run. The other 19 run only when they apply: 12 `package.json` checks for npm publish readiness, `workflow-actions`, `workflow-permissions`, `workflow-injection`, `workflow-untrusted-checkout`, `dependabot-actions`, `readme-badges` and `managed-files`.
 
 Required checks make `ossready doctor` exit with code 1 when they fail. Recommended checks are warnings that fail the run only with `--strict`. The Fix column says whether `ossready doctor --fix` can fix a failing check: yes, partial (only in some cases, see the check) or no (report only).
 
@@ -39,6 +39,7 @@ Print this catalogue in a terminal with `ossready doctor --list`, or as JSON wit
 | `pkg-types`                   | TypeScript type declarations               | recommended | no      |
 | `pkg-bin`                     | CLI bin scripts (shebang)                  | recommended | no      |
 | `pkg-prepack`                 | Build before pack / publish                | recommended | no      |
+| `pkg-install-scripts`         | No install scripts for consumers           | recommended | no      |
 | `pkg-publish-access`          | publishConfig.access for scoped packages   | recommended | no      |
 | `workflow-actions`            | Current GitHub Action versions             | recommended | no      |
 | `workflow-permissions`        | Workflow token permissions                 | recommended | no      |
@@ -281,6 +282,14 @@ Build before pack / publish (recommended). When `main`, `exports`, `bin` or `typ
 - Looks at: `package.json` `main`, `exports`, `bin`, `types` / `typings` and `scripts` (`prepack`, `prepare`, `prepublishOnly`), plus the root `.gitignore`
 - Runs: only when a `package.json` exists, is valid JSON and is not `"private": true`
 - Fix: no. Report only: add `"prepack": "npm run build"` (or your package manager's equivalent) to `scripts`.
+
+### `pkg-install-scripts`
+
+No install scripts for consumers (recommended). `package.json` has no `preinstall`, `install` or `postinstall` script unless it builds a native addon. Those scripts run on every machine that installs the package from the registry (pnpm 10+ and Bun skip them unless the user allowlists the package, and `--ignore-scripts` skips them everywhere), so development setup such as `husky` or `patch-package` belongs in `prepare`, which runs on your own `npm install` but not when the package is installed from the registry.
+
+- Looks at: `package.json` `scripts` (`preinstall`, `install`, `postinstall`); native addon builds (`node-gyp`, `prebuild-install`, `node-gyp-build`, `node-pre-gyp`, `cmake-js`) pass
+- Runs: only when a `package.json` exists, is valid JSON and is not `"private": true`
+- Fix: no. Report only: move development setup (`husky`, `simple-git-hooks`, `lefthook`, `patch-package`, builds) to `prepare`, ship built files instead of building on install, and print messages in your README rather than from `postinstall`.
 
 ### `pkg-publish-access`
 
