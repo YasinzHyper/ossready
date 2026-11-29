@@ -335,6 +335,19 @@ export const CHECK_CATALOG: readonly CheckInfo[] = [
     runsWhen: PACKAGE_JSON_RUNS,
   },
   {
+    id: "pkg-install-scripts",
+    title: "No install scripts for consumers",
+    level: "recommended",
+    description:
+      "`package.json` has no `preinstall`, `install` or `postinstall` script unless it builds a native addon. Those scripts run on every machine that installs the package from the registry (pnpm 10+ and Bun skip them unless the user allowlists the package, and `--ignore-scripts` skips them everywhere), so development setup such as `husky` or `patch-package` belongs in `prepare`, which runs on your own `npm install` but not when the package is installed from the registry.",
+    fixable: "no",
+    fix: "Report only: move development setup (`husky`, `simple-git-hooks`, `lefthook`, `patch-package`, builds) to `prepare`, ship built files instead of building on install, and print messages in your README rather than from `postinstall`.",
+    looksAt:
+      "`package.json` `scripts` (`preinstall`, `install`, `postinstall`); native addon builds (`node-gyp`, `prebuild-install`, `node-gyp-build`, `node-pre-gyp`, `cmake-js`) pass",
+    group: "package-json",
+    runsWhen: PACKAGE_JSON_RUNS,
+  },
+  {
     id: "pkg-publish-access",
     title: "publishConfig.access for scoped packages",
     level: "recommended",

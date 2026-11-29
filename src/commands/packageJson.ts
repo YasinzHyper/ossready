@@ -79,6 +79,11 @@ export const PACKAGE_JSON_CHECKS: readonly PackageJsonCheckDef[] = [
     hint: 'Entry points in a git-ignored build directory need a build before packing; add "prepack": "npm run build" to "scripts".',
   },
   {
+    id: "pkg-install-scripts",
+    label: checkInfo("pkg-install-scripts").title,
+    hint: 'preinstall / install / postinstall scripts run for everyone who installs the package; move development setup to "prepare".',
+  },
+  {
     id: "pkg-publish-access",
     label: checkInfo("pkg-publish-access").title,
     hint: 'Scoped packages publish as restricted by default; set "publishConfig": { "access": "public" }.',
@@ -622,6 +627,9 @@ export async function evaluatePackageJson(
   // build runs before pack / publish when entry points are git-ignored output
   out["pkg-prepack"] = await evaluatePrepack(root, pkg);
 
+  // no install-time lifecycle scripts for consumers
+  out["pkg-install-scripts"] = evaluateInstallScripts(pkg);
+
   // publishConfig.access for scoped names
   const name = nonEmpty(pkg.name) ? pkg.name.trim() : "";
   if (!name.startsWith("@")) {
@@ -760,5 +768,60 @@ async function evaluatePrepack(
   return {
     ok: false,
     detail: `${where}, but no "prepack", "prepare" or "prepublishOnly" script builds it, so npm publish from a clean checkout ships a package without it; add "prepack": "${nonEmpty(scripts.build) ? "npm run build" : "<your build command>"}" to "scripts"`,
+  };
+}
+
+/** Lifecycle scripts npm runs on the consumer's machine when the package is installed. */
+const INSTALL_SCRIPTS = ["preinstall", "install", "postinstall"] as const;
+/** Native addon build / prebuilt-binary tools: the legitimate reason for an install script. */
+const NATIVE_BUILD_RE =
+  /\b(node-gyp|node-gyp-build|prebuild-install|node-pre-gyp|cmake-js|napi-rs|prebuildify-load)\b/;
+/** Development tools that belong in `prepare`, with the name shown in the message. */
+const DEV_TOOLS: readonly [RegExp, string][] = [
+  [/\bhusky\b/, "husky"],
+  [/\bsimple-git-hooks\b/, "simple-git-hooks"],
+  [/\blefthook\b/, "lefthook"],
+  [/\bpatch-package\b/, "patch-package"],
+  [/\blerna\b/, "lerna"],
+];
+
+/**
+ * pkg-install-scripts: `preinstall`, `install` and `postinstall` run on every
+ * machine that installs the package from the registry (unlike `prepare`, which
+ * npm skips for registry installs). pnpm 10+ and Bun no longer run them for
+ * dependencies unless allowlisted, so a published package must not depend on
+ * them, and dev setup there breaks or slows down consumers' installs. Native
+ * addon builds are the accepted exception.
+ */
+export function evaluateInstallScripts(pkg: PackageJson): PackageJsonOutcome {
+  const scripts = isObject(pkg.scripts) ? pkg.scripts : {};
+  const present = INSTALL_SCRIPTS.filter((s) => nonEmpty(scripts[s]));
+  if (present.length === 0) return { ok: true, foundAt: "package.json (no install scripts)" };
+  const problems: string[] = [];
+  for (const name of present) {
+    const command = String(scripts[name]).trim();
+    if (NATIVE_BUILD_RE.test(command)) continue;
+    const shown = `"${name}": "${command}"`;
+    const tool = DEV_TOOLS.find(([re]) => re.test(command));
+    if (tool) {
+      problems.push(
+        `${shown} runs ${tool[1]} on every machine that installs this package, though consumers do not need it (and do not get it when it is a devDependency, so their install fails); move it to "prepare", which runs on your own npm install but not when the package is installed from the registry`,
+      );
+    } else if (BUILD_TOOL_RE.test(command) || /\brun\s+build\b/.test(command)) {
+      problems.push(
+        `${shown} builds on the consumer's machine, which needs your dev dependencies there; build in "prepack" and publish the output instead`,
+      );
+    } else {
+      problems.push(`${shown} runs on every machine that installs this package from npm`);
+    }
+  }
+  if (problems.length === 0) {
+    return { ok: true, foundAt: `package.json#scripts.${present[0]} (native addon build)` };
+  }
+  return {
+    ok: false,
+    detail:
+      problems.join("; ") +
+      "; pnpm 10+ and Bun skip dependency install scripts unless the user allowlists the package, and --ignore-scripts skips them everywhere, so the package must work without them",
   };
 }
