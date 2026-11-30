@@ -5,6 +5,7 @@ import {
 } from "../templates/index.js";
 import { PACKAGE_MANAGERS, pmInstall, pmRun } from "../templates/types.js";
 import { assertValidEmail, normalizeOptionalEmail } from "../utils/email.js";
+import { npmNameProblem, suggestNpmName } from "../utils/npmName.js";
 import {
   ensureDir,
   isDirectoryEmpty,
@@ -41,11 +42,20 @@ const VALID_PMS = new Set<string>(PACKAGE_MANAGERS);
 export const DEFAULT_COC_EMAIL = "conduct@example.com";
 export const DEFAULT_DESCRIPTION =
   "A production-ready TypeScript project scaffolded with ossready.";
-const PROJECT_NAME_RE = /^[a-zA-Z0-9._@/-]+$/;
-
-/** Package-name-ish check shared by `--name` and the interactive prompt. */
+/** npm package name check shared by `--name` and the interactive prompt. */
 export function isValidProjectName(name: string): boolean {
-  return Boolean(name) && PROJECT_NAME_RE.test(name) && name !== "." && name !== "..";
+  return npmNameProblem(name) === undefined;
+}
+
+/** "Invalid project name" error text: npm's reason plus a `--name` suggestion when one exists. */
+export function invalidProjectNameMessage(name: string, fromDirectory = false): string {
+  const problem = npmNameProblem(name) ?? "it is not a valid npm package name";
+  const suggestion = suggestNpmName(name);
+  const source = fromDirectory ? " (from the directory name)" : "";
+  const hint = suggestion
+    ? `Pass --name ${suggestion} (or another valid npm package name).`
+    : "Pass --name <name> with a valid npm package name.";
+  return `Invalid project name "${name}"${source}: npm would reject it because ${problem}. ${hint}`;
 }
 
 /** GitHub username / org check shared by `--github-owner` and the interactive prompt. */
@@ -80,9 +90,7 @@ export async function initCommand(
     (directory === "." ? basename(targetDir) : basename(targetDir));
 
   if (!isValidProjectName(name)) {
-    throw new Error(
-      `Invalid project name "${name}". Pass --name <name> with a valid package name.`,
-    );
+    throw new Error(invalidProjectNameMessage(name, !flags.name?.trim()));
   }
 
   const description = flags.description?.trim() || DEFAULT_DESCRIPTION;

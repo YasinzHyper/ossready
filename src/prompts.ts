@@ -12,6 +12,7 @@ import {
 import { PACKAGE_MANAGERS, type ScaffoldOptions } from "./templates/types.js";
 import { assertValidEmail, normalizeOptionalEmail } from "./utils/email.js";
 import { pathExists } from "./utils/fs.js";
+import { npmNameProblem, suggestNpmName } from "./utils/npmName.js";
 import { inferGithubOwnerFromGit } from "./utils/github.js";
 
 type License = ScaffoldOptions["license"];
@@ -160,8 +161,10 @@ export async function inferPromptDefaults(
   const githubOwner =
     (repo ? githubOwnerFromUrl(repo) : undefined) ??
     (await inferGithubOwnerFromGit(targetDir, { parent: true, gitConfig: true }))?.owner;
+  // A folder like `My Lib` is not a valid npm name; offer `my-lib` instead of a default the prompt would reject.
+  const dirName = basename(targetDir);
   return {
-    name: nonEmpty(pkg.name) ?? basename(targetDir),
+    name: nonEmpty(pkg.name) ?? (isValidProjectName(dirName) ? dirName : (suggestNpmName(dirName) ?? dirName)),
     description: nonEmpty(pkg.description) ?? DEFAULT_DESCRIPTION,
     license: scaffoldLicense(nonEmpty(pkg.license)) ?? "mit",
     packageManager: await detectPackageManager(targetDir, pkg, env),
@@ -300,7 +303,11 @@ export async function promptInitFlags(
     if (flags.name === undefined) {
       result.name = await askUntilValid(reader, output, "Project name", defaults.name, (v) => {
         if (!isValidProjectName(v)) {
-          throw new Error(`Invalid project name "${v}". Use letters, digits, and . _ @ / -`);
+          const suggestion = suggestNpmName(v);
+          throw new Error(
+            `Invalid project name "${v}": npm would reject it because ${npmNameProblem(v)}.` +
+              (suggestion ? ` Try "${suggestion}".` : " Use lowercase letters, digits, - . _ or @scope/name."),
+          );
         }
         return v;
       });

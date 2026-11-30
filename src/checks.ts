@@ -220,7 +220,8 @@ export const CHECK_CATALOG: readonly CheckInfo[] = [
     id: "pkg-name-version",
     title: "package.json name and version",
     level: "recommended",
-    description: "`package.json` has a `name` and a semver `version`; npm cannot publish without them.",
+    description:
+      "`package.json` has a `name` npm accepts for a new package (lowercase, URL-safe, `@scope/name`, no leading `.` or `_`, not a core module) and a semver `version`; npm cannot publish without them.",
     fixable: "no",
     fix: BY_HAND,
     looksAt: "`package.json` `name` and `version`",

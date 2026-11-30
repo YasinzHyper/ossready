@@ -205,7 +205,7 @@ AI agent instructions (recommended). An `AGENTS.md` that gives AI coding agents 
 
 ### `pkg-name-version`
 
-package.json name and version (recommended). `package.json` has a `name` and a semver `version`; npm cannot publish without them.
+package.json name and version (recommended). `package.json` has a `name` npm accepts for a new package (lowercase, URL-safe, `@scope/name`, no leading `.` or `_`, not a core module) and a semver `version`; npm cannot publish without them.
 
 - Looks at: `package.json` `name` and `version`
 - Runs: only when a `package.json` exists, is valid JSON and is not `"private": true`
