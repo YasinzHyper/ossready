@@ -46,7 +46,7 @@ describe("npm package name rules", () => {
     ["fs", "core module"],
     ["wow!", "~ ' ! ( ) *"],
     ["(lib)", "~ ' ! ( ) *"],
-    ["my lib", "capital letters|URL-safe"],
+    ["my lib", "URL-safe"],
     ["a/b", "URL-safe"],
     ["@scope", "@scope/name"],
     ["@a/b/c", "@scope/name"],
@@ -55,7 +55,7 @@ describe("npm package name rules", () => {
     [".", "period"],
     ["..", "period"],
   ])("rejects %j", (name, reason) => {
-    expect(npmNameProblem(name)).toMatch(new RegExp(reason.replace(/[()*]/g, "\\$&")));
+    expect(npmNameProblem(name)).toContain(reason);
     expect(isValidProjectName(name)).toBe(false);
   });
 
