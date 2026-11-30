@@ -2,6 +2,7 @@ import { access, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { checkInfo } from "../checks.js";
 import { ADD_LINKS_COMMAND } from "../utils/github.js";
+import { npmNameProblem, suggestNpmName } from "../utils/npmName.js";
 
 /**
  * npm publish-readiness checks for `ossready doctor`. They only run when the
@@ -539,6 +540,12 @@ export async function evaluatePackageJson(
   if (missingNV.length) {
     out["pkg-name-version"] = fail(
       `add ${missingNV.map((k) => `"${k}"`).join(" and ")} to package.json; npm cannot publish without them`,
+    );
+  } else if (typeof pkg.name === "string" && npmNameProblem(pkg.name)) {
+    const suggestion = suggestNpmName(pkg.name);
+    out["pkg-name-version"] = fail(
+      `"name" (${pkg.name}) cannot be published: npm rejects it because ${npmNameProblem(pkg.name)}` +
+        (suggestion ? `; use e.g. "${suggestion}"` : ""),
     );
   } else if (!SEMVER_RE.test(String(pkg.version).trim())) {
     out["pkg-name-version"] = fail(`"version" (${String(pkg.version)}) is not semver; use e.g. "0.1.0"`);

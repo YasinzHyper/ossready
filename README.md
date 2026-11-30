@@ -151,7 +151,7 @@ Prompts only appear when stdin and stdout are both terminals, the `CI` environme
 | Flag | Default | Description |
 |------|---------|-------------|
 | `[directory]` | `.` | Target folder (created if missing) |
-| `--name <name>` | directory basename | Package / project name |
+| `--name <name>` | directory basename | Package / project name; must be a name npm accepts for a new package (lowercase, URL-safe, optionally `@scope/name`). A folder like `My Lib` is rejected with a suggestion (`--name my-lib`), and the interactive prompt offers that suggestion as its default |
 | `--description <text>` | short default | README description |
 | `--author <name>` | project name (see note) | Copyright holder for LICENSE and authors in CITATION.cff |
 | `--license <license>` | `mit` | `mit` or `apache-2.0` |
