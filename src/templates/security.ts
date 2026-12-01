@@ -1,3 +1,4 @@
+import { githubRepoName } from "../utils/github.js";
 import type { ScaffoldOptions } from "./types.js";
 
 export function securityMdText(
@@ -7,6 +8,7 @@ export function securityMdText(
   },
 ): string {
   const { name } = opts;
+  const repo = githubRepoName(name);
   const owner = opts.githubOwner?.trim();
   const email = opts.securityEmail?.trim();
 
@@ -15,27 +17,27 @@ export function securityMdText(
     reporting = `Report privately via:
 
 1. **GitHub Security Advisories** — open a private advisory with
-   [Report a vulnerability](https://github.com/${owner}/${name}/security/advisories/new).
+   [Report a vulnerability](https://github.com/${owner}/${repo}/security/advisories/new).
 2. **Email** — send details to \`${email}\`.
 
 <!-- Maintainers: enable "Private vulnerability reporting" under Settings → Code security so this link works. -->`;
   } else if (owner) {
     reporting = `Report privately via **GitHub Security Advisories**: open a private advisory with
-[Report a vulnerability](https://github.com/${owner}/${name}/security/advisories/new).
+[Report a vulnerability](https://github.com/${owner}/${repo}/security/advisories/new).
 
 <!-- Maintainers: enable "Private vulnerability reporting" under Settings → Code security so this link works. -->`;
   } else if (email) {
     reporting = `Report privately instead:
 
 1. **GitHub Security Advisories** — open a private advisory via
-   [Report a vulnerability](https://github.com/OWNER/${name}/security/advisories/new)
+   [Report a vulnerability](https://github.com/OWNER/${repo}/security/advisories/new)
    (replace \`OWNER\` with your GitHub username or organization).
 2. **Email** — send details to \`${email}\`.`;
   } else {
     reporting = `Report privately instead:
 
 1. **GitHub Security Advisories** — open a private advisory via
-   [Report a vulnerability](https://github.com/OWNER/${name}/security/advisories/new)
+   [Report a vulnerability](https://github.com/OWNER/${repo}/security/advisories/new)
    (replace \`OWNER\` with your GitHub username or organization).
 2. **Email** — send details to \`security@example.com\` (replace with a real contact).`;
   }

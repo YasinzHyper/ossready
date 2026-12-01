@@ -1,3 +1,4 @@
+import { githubRepoName } from "../utils/github.js";
 import { pmRun, YARN_VERSION, type ScaffoldOptions } from "./types.js";
 
 export function gitignoreText(): string {
@@ -190,7 +191,7 @@ export function packageJsonText(opts: ScaffoldOptions): string {
   };
 
   if (owner) {
-    const repoUrl = `https://github.com/${owner}/${name}`;
+    const repoUrl = `https://github.com/${owner}/${githubRepoName(name)}`;
     pkg.repository = {
       type: "git",
       url: `git+${repoUrl}.git`,

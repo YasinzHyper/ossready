@@ -1,3 +1,4 @@
+import { githubRepoName } from "../utils/github.js";
 import { DEFAULT_RUNNER } from "./actions.js";
 import { withManagedMarker, withMarkdownManagedMarker } from "./managed.js";
 
@@ -109,7 +110,7 @@ export function issueTemplateConfigText(
   opts?: { name?: string; githubOwner?: string },
 ): string {
   const owner = opts?.githubOwner?.trim() || "OWNER";
-  const repo = opts?.name?.trim() || "REPO";
+  const repo = (opts?.name ? githubRepoName(opts.name) : "") || "REPO";
   return withManagedMarker(`blank_issues_enabled: false
 contact_links:
   - name: Security vulnerability

@@ -8,6 +8,7 @@ import {
   ADD_LINKS_COMMAND,
   GITHUB_OWNER_RE,
   githubOwnerFromUrl,
+  githubRepoName,
   gitRemoteUrl,
   inferGithubOwnerFromGit,
 } from "../utils/github.js";
@@ -249,7 +250,7 @@ async function inferRepoName(root: string, pkg: PackageJson): Promise<string> {
     if (hit) return hit.repo;
   }
   const name = typeof pkg.name === "string" ? pkg.name.trim() : "";
-  return (name.startsWith("@") ? name.split("/")[1] : name) || basename(root);
+  return (name ? githubRepoName(name) : "") || basename(root);
 }
 
 /**
