@@ -1,4 +1,5 @@
-import { buildBadges, githubRepoFromUrl, renderBadgeBlock } from "../commands/badges.js";
+import { githubRepoName } from "../utils/github.js";
+import { buildBadges, renderBadgeBlock } from "../commands/badges.js";
 import type { ScaffoldOptions } from "./types.js";
 import { pmInstall, pmRun } from "./types.js";
 
@@ -13,9 +14,7 @@ import { pmInstall, pmRun } from "./types.js";
 export function scaffoldBadgeBlock(opts: Pick<ScaffoldOptions, "name" | "license" | "githubOwner">): string {
   const owner = opts.githubOwner?.trim() || undefined;
   // Same repo name `ossready badges` reads back from the scaffolded package.json "repository".
-  const repo =
-    (owner ? githubRepoFromUrl(`git+https://github.com/${owner}/${opts.name}.git`) : undefined) ??
-    (opts.name.replace(/^@[^/]+\//, "") || opts.name);
+  const repo = githubRepoName(opts.name);
   const { badges } = buildBadges({
     owner,
     repo,

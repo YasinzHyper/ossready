@@ -1,3 +1,4 @@
+import { githubRepoName } from "../utils/github.js";
 import type { ScaffoldOptions } from "./types.js";
 
 export type CitationOpts = Pick<
@@ -41,16 +42,16 @@ export function citationCffText(opts: CitationOpts): string {
   ];
 
   if (owner) {
-    const repoUrl = `https://github.com/${owner}/${name}`;
+    const repoUrl = `https://github.com/${owner}/${githubRepoName(name)}`;
     lines.push(`url: "${repoUrl}"`);
     lines.push(`repository-code: "${repoUrl}"`);
   } else {
     lines.push(
       "# url / repository-code: set via --github-owner, or uncomment and edit:",
     );
-    lines.push(`# url: "https://github.com/YOUR_GITHUB_USERNAME/${name}"`);
+    lines.push(`# url: "https://github.com/YOUR_GITHUB_USERNAME/${githubRepoName(name)}"`);
     lines.push(
-      `# repository-code: "https://github.com/YOUR_GITHUB_USERNAME/${name}"`,
+      `# repository-code: "https://github.com/YOUR_GITHUB_USERNAME/${githubRepoName(name)}"`,
     );
   }
 

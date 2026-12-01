@@ -10,6 +10,18 @@ import { dirname, join } from "node:path";
 /** Light GitHub login/org check: letters, digits, hyphen; 1–39 chars; no leading/trailing hyphen */
 export const GITHUB_OWNER_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/;
 
+/**
+ * The GitHub repository name for a package name: the name without its npm
+ * scope (`@octo/my-lib` → `my-lib`), since GitHub repo names can't contain `@`
+ * or `/`. `doctor --fix` and `sync` fall back to the same name when package.json
+ * has no GitHub links, so scaffolded URLs and later re-renders agree.
+ */
+export function githubRepoName(packageName: string): string {
+  const name = packageName.trim();
+  const slash = name.indexOf("/");
+  return (name.startsWith("@") && slash !== -1 ? name.slice(slash + 1) : name) || name;
+}
+
 /** Extract the owner from a GitHub URL (https, git+https, ssh, or `github:owner/repo`). */
 export function githubOwnerFromUrl(url: string): string | undefined {
   const m =

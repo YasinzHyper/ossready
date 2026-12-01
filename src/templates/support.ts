@@ -1,3 +1,4 @@
+import { githubRepoName } from "../utils/github.js";
 import type { ScaffoldOptions } from "./types.js";
 
 export type SupportOpts = Pick<
@@ -11,16 +12,17 @@ export type SupportOpts = Pick<
  */
 export function supportMdText(opts: SupportOpts): string {
   const { name } = opts;
+  const repo = githubRepoName(name);
   const owner = opts.githubOwner?.trim();
   const issuesUrl = owner
-    ? `https://github.com/${owner}/${name}/issues`
-    : `https://github.com/OWNER/${name}/issues`;
+    ? `https://github.com/${owner}/${repo}/issues`
+    : `https://github.com/OWNER/${repo}/issues`;
   const discussionsUrl = owner
-    ? `https://github.com/${owner}/${name}/discussions`
-    : `https://github.com/OWNER/${name}/discussions`;
+    ? `https://github.com/${owner}/${repo}/discussions`
+    : `https://github.com/OWNER/${repo}/discussions`;
   const newIssueUrl = owner
-    ? `https://github.com/${owner}/${name}/issues/new/choose`
-    : `https://github.com/OWNER/${name}/issues/new/choose`;
+    ? `https://github.com/${owner}/${repo}/issues/new/choose`
+    : `https://github.com/OWNER/${repo}/issues/new/choose`;
 
   const ownerNote = owner
     ? ""
