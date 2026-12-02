@@ -11,7 +11,7 @@ export interface ScaffoldOptions {
   securityEmail?: string;
   /** GitHub username or org for real URLs in README / package.json / CODEOWNERS */
   githubOwner?: string;
-  /** Explicit --author when provided (CITATION.cff authors; LICENSE still uses copyrightHolder) */
+  /** Explicit --author when provided (CITATION.cff authors, package.json author; LICENSE still uses copyrightHolder) */
   author?: string;
 }
 

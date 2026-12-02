@@ -136,6 +136,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 export function packageJsonText(opts: ScaffoldOptions): string {
   const { name, description, license, githubOwner, packageManager } = opts;
+  const author = opts.author?.trim();
   const licenseField = license === "mit" ? "MIT" : "Apache-2.0";
   const owner = githubOwner?.trim();
   const pkg: Record<string, unknown> = {
@@ -171,6 +172,10 @@ export function packageJsonText(opts: ScaffoldOptions): string {
       node: ">=22.12",
     },
     keywords: [],
+    // npm shows this on the package page, and `doctor --fix` / the init
+    // prompts read it back as the copyright holder. Only an explicit --author
+    // is written; the project-name fallback is not a person.
+    ...(author ? { author } : {}),
     // Corepack reads this to run the pinned modern Yarn (Berry) release.
     ...(packageManager === "yarn" ? { packageManager: `yarn@${YARN_VERSION}` } : {}),
     license: licenseField,
