@@ -153,7 +153,7 @@ Prompts only appear when stdin and stdout are both terminals, the `CI` environme
 | `[directory]` | `.` | Target folder (created if missing) |
 | `--name <name>` | directory basename | Package / project name; must be a name npm accepts for a new package (lowercase, URL-safe, optionally `@scope/name`). A folder like `My Lib` is rejected with a suggestion (`--name my-lib`), and the interactive prompt offers that suggestion as its default |
 | `--description <text>` | short default | README description |
-| `--author <name>` | project name (see note) | Copyright holder for LICENSE and authors in CITATION.cff |
+| `--author <name>` | project name (see note) | Copyright holder for LICENSE, authors in CITATION.cff, and `author` in `package.json` |
 | `--license <license>` | `mit` | `mit` or `apache-2.0` |
 | `--package-manager <pm>` | `npm` | `npm`, `pnpm`, `yarn`, or `bun` |
 | `--coc-email <email>` | `conduct@example.com` | Contact email in CODE_OF_CONDUCT.md (must be a valid email) |
@@ -164,7 +164,7 @@ Prompts only appear when stdin and stdout are both terminals, the `CI` environme
 | `--dry-run` | off | Print planned files without writing |
 | `--git` | off | Run `git init` with default branch `main` after writing (skipped inside an existing git repository) |
 
-When `--author` is omitted, the LICENSE copyright holder defaults to the project name (with the existing special-case for scaffolding into `.` without `--name`), and CITATION.cff uses a placeholder Anonymous author entry.
+When `--author` is omitted, the LICENSE copyright holder defaults to the project name (with the existing special-case for scaffolding into `.` without `--name`), CITATION.cff uses a placeholder Anonymous author entry, and `package.json` has no `author` field (the project name is not written as a person). With `--author`, `package.json` gets `"author": "<name>"`, so npm shows it on the package page and a later `ossready doctor --fix` or interactive `ossready init` in the same folder picks the same name back up.
 
 With `--license apache-2.0`, LICENSE is the full [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0.txt) text (as section 4(a) of the license requires, and as GitHub needs to detect it), with the appendix's copyright line filled in as `Copyright <year> <holder>`. With `mit` it is the standard MIT text with `Copyright (c) <year> <holder>`.
 

@@ -21,7 +21,7 @@ Options:
 
 - `--name <name>`: Project / package name
 - `--description <text>`: Short project description
-- `--author <name>`: Copyright holder for LICENSE and CITATION.cff authors
+- `--author <name>`: Copyright holder for LICENSE, CITATION.cff authors and package.json author
 - `--license <license>`: License: mit | apache-2.0 (default: mit)
 - `--package-manager <pm>`: Package manager: npm | pnpm | yarn | bun (default: npm)
 - `--coc-email <email>`: Code of Conduct contact email (default: conduct@example.com)

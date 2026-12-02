@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BADGES_START, detectBadges, runBadges } from "../src/commands/badges.js";
+import { inferScaffoldOptions } from "../src/commands/fix.js";
 import { initCommand } from "../src/commands/init.js";
 
 async function makeTempDir() {
@@ -247,6 +248,38 @@ describe("ossready init", () => {
     const license = await readFile(join(dir, "LICENSE"), "utf8");
     expect(license).toContain(`Copyright (c) ${year} Jane Doe`);
     expect(license).not.toMatch(/Copyright \(c\) \d+ authored-app/);
+  });
+
+  it("writes --author to package.json so doctor --fix infers the same holder", async () => {
+    const dir = await makeTempDir();
+    await initCommand(dir, {
+      name: "authored-pkg",
+      author: "  Jane Doe  ",
+      license: "mit",
+    });
+
+    const raw = await readFile(join(dir, "package.json"), "utf8");
+    const pkg = JSON.parse(raw) as Record<string, unknown>;
+    expect(pkg.author).toBe("Jane Doe");
+    // npm's conventional order: keywords, author, license
+    const keys = Object.keys(pkg);
+    expect(keys.indexOf("author")).toBe(keys.indexOf("keywords") + 1);
+    expect(keys.indexOf("license")).toBe(keys.indexOf("author") + 1);
+
+    const { options } = await inferScaffoldOptions(dir);
+    expect(options.author).toBe("Jane Doe");
+    expect(options.copyrightHolder).toBe("Jane Doe");
+  });
+
+  it("omits package.json author when --author is not given", async () => {
+    const dir = await makeTempDir();
+    await initCommand(dir, { name: "anon-pkg", license: "mit" });
+
+    const pkg = JSON.parse(await readFile(join(dir, "package.json"), "utf8")) as Record<
+      string,
+      unknown
+    >;
+    expect(pkg).not.toHaveProperty("author");
   });
 
   it("writes Apache-2.0 license when requested", async () => {

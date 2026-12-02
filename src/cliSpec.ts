@@ -37,7 +37,7 @@ export const COMMANDS: readonly CommandSpec[] = [
     options: [
       { flags: "--name <name>", description: "Project / package name" },
       { flags: "--description <text>", description: "Short project description" },
-      { flags: "--author <name>", description: "Copyright holder for LICENSE and CITATION.cff authors" },
+      { flags: "--author <name>", description: "Copyright holder for LICENSE, CITATION.cff authors and package.json author" },
       { flags: "--license <license>", description: "License: mit | apache-2.0 (default: mit)" },
       { flags: "--package-manager <pm>", description: "Package manager: npm | pnpm | yarn | bun (default: npm)" },
       { flags: "--coc-email <email>", description: "Code of Conduct contact email (default: conduct@example.com)" },
