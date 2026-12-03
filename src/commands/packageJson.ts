@@ -1,7 +1,7 @@
 import { access, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { checkInfo } from "../checks.js";
-import { ADD_LINKS_COMMAND } from "../utils/github.js";
+import { ADD_LINKS_COMMAND, githubRepoFromUrl, gitRemoteUrls } from "../utils/github.js";
 import { npmNameProblem, suggestNpmName } from "../utils/npmName.js";
 
 /**
@@ -141,6 +141,51 @@ export function linkUrl(v: unknown): string | undefined {
   if (nonEmpty(v)) return v.trim();
   if (isObject(v) && nonEmpty(v.url)) return v.url.trim();
   return undefined;
+}
+
+function sameGithubRepo(a: { owner: string; repo: string }, b: { owner: string; repo: string }): boolean {
+  return a.owner.toLowerCase() === b.owner.toLowerCase() && a.repo.toLowerCase() === b.repo.toLowerCase();
+}
+
+function githubSlug(r: { owner: string; repo: string }): string {
+  return `github.com/${r.owner}/${r.repo}`;
+}
+
+/**
+ * `repository`, `bugs` and `homepage` that point at a different GitHub
+ * repository than the git remotes, or than each other (a package.json copied
+ * from a template or another project, or a repo that moved). Only github.com
+ * URLs are compared; a remote that is not on github.com, or no `.git`
+ * directory, skips the remote comparison. Any GitHub remote may match, so a
+ * fork clone whose `upstream` is the real repo passes.
+ */
+async function linksMismatch(root: string, pkg: PackageJson): Promise<string[]> {
+  const repoUrl = linkUrl(pkg.repository);
+  const repo = repoUrl ? githubRepoFromUrl(repoUrl) : undefined;
+  if (!repo) return [];
+  const problems: string[] = [];
+
+  const remotes = (await gitRemoteUrls(root))
+    .map((r) => ({ name: r.name, hit: githubRepoFromUrl(r.url) }))
+    .filter((r): r is { name: string; hit: { owner: string; repo: string } } => Boolean(r.hit));
+  if (remotes.length && !remotes.some((r) => sameGithubRepo(r.hit, repo))) {
+    const remote = remotes.find((r) => r.name === "origin") ?? remotes[0]!;
+    problems.push(
+      `"repository" is ${githubSlug(repo)} but the ${remote.name} git remote is ${githubSlug(remote.hit)}: npm links to the wrong repo, and \`npm publish --provenance\` (trusted publishing) rejects a "repository" that does not match the repository the workflow runs in; update "repository", "bugs" and "homepage"`,
+    );
+  }
+
+  const others: [string, string | undefined][] = [
+    ["bugs", linkUrl(pkg.bugs)],
+    ["homepage", nonEmpty(pkg.homepage) ? pkg.homepage.trim() : undefined],
+  ];
+  for (const [key, url] of others) {
+    const hit = url ? githubRepoFromUrl(url) : undefined;
+    if (hit && !sameGithubRepo(hit, repo)) {
+      problems.push(`"${key}" points at ${githubSlug(hit)} but "repository" is ${githubSlug(repo)}`);
+    }
+  }
+  return problems;
 }
 
 const LICENSE_FILE_RE = /^(licen[cs]e|copying)(\.(md|txt))?$/i;
@@ -584,11 +629,14 @@ export async function evaluatePackageJson(
   if (!linkUrl(pkg.repository)) missingLinks.push("repository");
   if (!linkUrl(pkg.bugs)) missingLinks.push("bugs");
   if (!nonEmpty(pkg.homepage)) missingLinks.push("homepage");
+  const wrongLinks = missingLinks.length ? [] : await linksMismatch(root, pkg);
   out["pkg-links"] = missingLinks.length
     ? fail(
         `add ${missingLinks.map((k) => `"${k}"`).join(", ")} to package.json: run \`${ADD_LINKS_COMMAND}\` to fill them (plain \`ossready doctor --fix\` works when the owner can be inferred from existing GitHub links or the origin git remote)`,
       )
-    : pass();
+    : wrongLinks.length
+      ? fail(wrongLinks.join("; "))
+      : pass();
 
   // engines.node
   out["pkg-engines"] =

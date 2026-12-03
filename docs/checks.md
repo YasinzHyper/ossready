@@ -229,11 +229,11 @@ package.json license (recommended). `package.json` `license` is an SPDX id that 
 
 ### `pkg-links`
 
-package.json repository, bugs and homepage (recommended). `package.json` has `repository`, `bugs` and `homepage`, so npm links back to the repo.
+package.json repository, bugs and homepage (recommended). `package.json` has `repository`, `bugs` and `homepage`, so npm links back to the repo. GitHub links must point at the same repository as each other and as a GitHub git remote (any remote, so a fork clone with an `upstream` passes): a stale `repository` sends npm users to the wrong repo, and `npm publish --provenance` (trusted publishing) rejects it.
 
-- Looks at: `package.json` `repository`, `bugs` and `homepage`
+- Looks at: `package.json` `repository`, `bugs` and `homepage`, plus the github.com remotes in `.git/config`
 - Runs: only when a `package.json` exists, is valid JSON and is not `"private": true`
-- Fix: partial. Adds the missing links when the GitHub owner is known (`--github-owner`, GitHub URLs in `package.json`, or the `origin` remote); existing values are never changed.
+- Fix: partial. Adds the missing links when the GitHub owner is known (`--github-owner`, GitHub URLs in `package.json`, or the `origin` remote); existing values are never changed, so links to the wrong repository are fixed by hand.
 
 ### `pkg-engines`
 

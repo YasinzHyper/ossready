@@ -30,6 +30,37 @@ export function githubOwnerFromUrl(url: string): string | undefined {
   return owner && GITHUB_OWNER_RE.test(owner) ? owner : undefined;
 }
 
+/** Owner and repo of a GitHub URL (https, git+https, ssh, or `github:owner/repo`), without `.git`. */
+export function githubRepoFromUrl(url: string): { owner: string; repo: string } | undefined {
+  const m =
+    url.match(/github\.com[/:]([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?(?:[/#?].*)?$/i) ??
+    url.match(/^github:([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?$/i);
+  const owner = m?.[1];
+  const repo = m?.[2];
+  return owner && repo && GITHUB_OWNER_RE.test(owner) ? { owner, repo } : undefined;
+}
+
+/**
+ * Every remote URL in `<root>/.git/config`, in file order (`origin`,
+ * `upstream`, ...). Empty when `root` has no `.git` directory (not a repo, or a
+ * worktree / submodule whose `.git` is a file).
+ */
+export async function gitRemoteUrls(root: string): Promise<{ name: string; url: string }[]> {
+  let config: string;
+  try {
+    config = await readFile(join(root, ".git", "config"), "utf8");
+  } catch {
+    return [];
+  }
+  const remotes: { name: string; url: string }[] = [];
+  for (const section of config.split(/^\s*\[/m)) {
+    const name = section.match(/^remote\s+"([^"]+)"\s*\]/)?.[1];
+    const url = section.match(/^\s*url\s*=\s*(.+)$/m)?.[1]?.trim();
+    if (name && url) remotes.push({ name, url });
+  }
+  return remotes;
+}
+
 /** URL of the `origin` remote in `<root>/.git/config`, if any. */
 export async function gitRemoteUrl(root: string): Promise<string | undefined> {
   try {

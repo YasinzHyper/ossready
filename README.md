@@ -282,7 +282,7 @@ Community health files are found case-insensitively in the repo root, `.github/`
 
 ### npm publish readiness (`package.json`)
 
-The 12 `pkg-*` checks (name and version, description, license, links, engines, files, entry points, type declarations, bin script `#!` lines, a build step before pack / publish, no install scripts for consumers, and publish access for scoped packages) are listed in [docs/checks.md](docs/checks.md#pkg-name-version). They are skipped (not failed) when there is no `package.json`, when it is `"private": true`, or when it isn't valid JSON. The report shows why, and `--json` includes `packageJson: { "status": "checked" }` or `{ "status": "skipped", "reason": "..." }`, plus each check with its `id`, `ok`, `group: "package-json"`, and an actionable `detail` when it fails.
+The 12 `pkg-*` checks (name and version, description, license, links that point at this repository, engines, files, entry points, type declarations, bin script `#!` lines, a build step before pack / publish, no install scripts for consumers, and publish access for scoped packages) are listed in [docs/checks.md](docs/checks.md#pkg-name-version). They are skipped (not failed) when there is no `package.json`, when it is `"private": true`, or when it isn't valid JSON. The report shows why, and `--json` includes `packageJson: { "status": "checked" }` or `{ "status": "skipped", "reason": "..." }`, plus each check with its `id`, `ok`, `group: "package-json"`, and an actionable `detail` when it fails.
 
 ### GitHub Actions versions (`workflow-actions`)
 
