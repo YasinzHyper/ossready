@@ -8,6 +8,7 @@ import {
   ADD_LINKS_COMMAND,
   GITHUB_OWNER_RE,
   githubOwnerFromUrl,
+  githubRepoFromUrl,
   githubRepoName,
   gitRemoteUrl,
   inferGithubOwnerFromGit,
@@ -16,7 +17,7 @@ import { BADGES_WRITE_COMMAND, detectBadges, upsertBadgeBlock, type UpsertAction
 import type { DoctorReport } from "./doctor.js";
 import { linkUrl, readPackageJson, type PackageJson } from "./packageJson.js";
 
-export { githubOwnerFromUrl } from "../utils/github.js";
+export { githubOwnerFromUrl, githubRepoFromUrl } from "../utils/github.js";
 
 /**
  * Scaffold files that satisfy each doctor check. Most checks map to one file;
@@ -100,16 +101,6 @@ interface PackageJsonLike {
   bugs?: unknown;
   homepage?: unknown;
   packageManager?: unknown;
-}
-
-/** Extract owner and repo name from a GitHub URL (repository, bugs, or homepage style). */
-export function githubRepoFromUrl(url: string): { owner: string; repo: string } | undefined {
-  const m =
-    url.match(/github\.com[/:]([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?(?:[/#?].*)?$/i) ??
-    url.match(/^github:([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?$/i);
-  const owner = m?.[1];
-  const repo = m?.[2];
-  return owner && repo && GITHUB_OWNER_RE.test(owner) ? { owner, repo } : undefined;
 }
 
 /** Map an SPDX id to a license ossready can scaffold; undefined when unknown. */
@@ -261,6 +252,8 @@ async function inferRepoName(root: string, pkg: PackageJson): Promise<string> {
 export async function planPackageJsonLinks(
   root: string,
   owner: string | undefined,
+  /** The failing pkg-links detail, shown when every link is set but points at the wrong repository */
+  detail?: string,
 ): Promise<{ add: string[]; content?: string; reason?: string }> {
   const state = await readPackageJson(root);
   if (state.kind !== "ok") return { add: [], reason: "package.json could not be read" };
@@ -287,9 +280,13 @@ export async function planPackageJsonLinks(
     add.push("homepage");
   }
   if (!add.length) {
+    const allSet = Boolean(linkUrl(pkg.repository) && linkUrl(pkg.bugs) && linkUrl(pkg.homepage));
     return {
       add,
-      reason: '"repository", "bugs" or "homepage" exists but is empty or malformed — fix it by hand',
+      reason:
+        allSet && detail
+          ? `edit package.json by hand (existing links are never changed): ${detail}`
+          : '"repository", "bugs" or "homepage" exists but is empty or malformed — fix it by hand',
     };
   }
   const indent = state.text.match(/^([ \t]+)"/m)?.[1] ?? "  ";
@@ -317,7 +314,7 @@ export async function planFix(
     if (result.ok) continue;
     if (result.group === "package-json") {
       if (result.id === "pkg-links") {
-        const links = await planPackageJsonLinks(root, options.githubOwner);
+        const links = await planPackageJsonLinks(root, options.githubOwner, result.detail);
         if (links.content) {
           packageJson = { path: "package.json", add: links.add };
           packageJsonContent = links.content;
