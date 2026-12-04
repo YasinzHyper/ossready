@@ -2,7 +2,7 @@
 
 # `ossready doctor` checks
 
-`ossready doctor` runs 38 checks, 8 required and 30 recommended. 19 of them always run. The other 19 run only when they apply: 12 `package.json` checks for npm publish readiness, `workflow-actions`, `workflow-permissions`, `workflow-injection`, `workflow-untrusted-checkout`, `dependabot-actions`, `readme-badges` and `managed-files`.
+`ossready doctor` runs 39 checks, 8 required and 31 recommended. 19 of them always run. The other 20 run only when they apply: 13 `package.json` checks for npm publish readiness, `workflow-actions`, `workflow-permissions`, `workflow-injection`, `workflow-untrusted-checkout`, `dependabot-actions`, `readme-badges` and `managed-files`.
 
 Required checks make `ossready doctor` exit with code 1 when they fail. Recommended checks are warnings that fail the run only with `--strict`. The Fix column says whether `ossready doctor --fix` can fix a failing check: yes, partial (only in some cases, see the check) or no (report only).
 
@@ -41,6 +41,7 @@ Print this catalogue in a terminal with `ossready doctor --list`, or as JSON wit
 | `pkg-prepack`                 | Build before pack / publish                | recommended | no      |
 | `pkg-install-scripts`         | No install scripts for consumers           | recommended | no      |
 | `pkg-publish-access`          | publishConfig.access for scoped packages   | recommended | no      |
+| `pkg-citation`                | CITATION.cff agrees with package.json      | recommended | no      |
 | `workflow-actions`            | Current GitHub Action versions             | recommended | no      |
 | `workflow-permissions`        | Workflow token permissions                 | recommended | no      |
 | `workflow-injection`          | Workflow script injection                  | recommended | no      |
@@ -298,6 +299,14 @@ publishConfig.access for scoped packages (recommended). Scoped packages set `pub
 - Looks at: `package.json` `name` and `publishConfig.access`
 - Runs: only when a `package.json` exists, is valid JSON and is not `"private": true`
 - Fix: no. Report only: edit `package.json` by hand.
+
+### `pkg-citation`
+
+CITATION.cff agrees with package.json (recommended). When a `CITATION.cff` sets `version`, `license` or `repository-code`, they match `package.json` `version`, `license` and the GitHub `repository`. GitHub's Cite this repository button, Zenodo and reference managers copy the file as-is, so a release that bumped `package.json` but not `CITATION.cff` gets cited under the old version. Fields the file leaves out are not required, and no `CITATION.cff` passes.
+
+- Looks at: `CITATION.cff` `version`, `license` and `repository-code` in the repo root, and `package.json` `version`, `license` and `repository`
+- Runs: only when a `package.json` exists, is valid JSON and is not `"private": true`
+- Fix: no. Report only: edit `CITATION.cff` (bump `version` and `date-released` with each release).
 
 ### `workflow-actions`
 

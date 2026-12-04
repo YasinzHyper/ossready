@@ -321,6 +321,8 @@ export async function planFix(
         } else {
           skipped.push({ id: result.id, reason: links.reason ?? "nothing to add" });
         }
+      } else if (result.id === "pkg-citation") {
+        skipped.push({ id: result.id, reason: `edit CITATION.cff by hand: ${result.detail ?? result.hint}` });
       } else {
         skipped.push({ id: result.id, reason: `edit package.json by hand: ${result.detail ?? result.hint}` });
       }
