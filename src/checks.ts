@@ -361,6 +361,19 @@ export const CHECK_CATALOG: readonly CheckInfo[] = [
     runsWhen: PACKAGE_JSON_RUNS,
   },
   {
+    id: "pkg-citation",
+    title: "CITATION.cff agrees with package.json",
+    level: "recommended",
+    description:
+      "When a `CITATION.cff` sets `version`, `license` or `repository-code`, they match `package.json` `version`, `license` and the GitHub `repository`. GitHub's Cite this repository button, Zenodo and reference managers copy the file as-is, so a release that bumped `package.json` but not `CITATION.cff` gets cited under the old version. Fields the file leaves out are not required, and no `CITATION.cff` passes.",
+    fixable: "no",
+    fix: "Report only: edit `CITATION.cff` (bump `version` and `date-released` with each release).",
+    looksAt:
+      "`CITATION.cff` `version`, `license` and `repository-code` in the repo root, and `package.json` `version`, `license` and `repository`",
+    group: "package-json",
+    runsWhen: PACKAGE_JSON_RUNS,
+  },
+  {
     id: "workflow-actions",
     title: "Current GitHub Action versions",
     level: "recommended",

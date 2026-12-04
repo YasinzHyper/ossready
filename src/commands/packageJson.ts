@@ -89,6 +89,11 @@ export const PACKAGE_JSON_CHECKS: readonly PackageJsonCheckDef[] = [
     label: checkInfo("pkg-publish-access").title,
     hint: 'Scoped packages publish as restricted by default; set "publishConfig": { "access": "public" }.',
   },
+  {
+    id: "pkg-citation",
+    label: checkInfo("pkg-citation").title,
+    hint: "Keep CITATION.cff `version`, `license` and `repository-code` in step with package.json; bump `version` and `date-released` when you release.",
+  },
 ];
 
 export interface PackageJsonOutcome {
@@ -699,7 +704,107 @@ export async function evaluatePackageJson(
           );
   }
 
+  // CITATION.cff agrees with package.json
+  out["pkg-citation"] = await evaluateCitation(root, pkg);
+
   return out;
+}
+
+/** Top-level CITATION.cff keys `pkg-citation` compares with package.json. */
+export interface CitationFields {
+  version?: string;
+  /** A scalar license, or a list with exactly one entry */
+  license?: string;
+  "repository-code"?: string;
+}
+
+/** Strip matching quotes and a trailing ` # comment` from a plain YAML scalar. */
+function yamlScalar(raw: string): string {
+  const v = raw.trim();
+  const quoted = v.match(/^"((?:[^"\\]|\\.)*)"|^'((?:[^']|'')*)'/);
+  if (quoted) return quoted[1] !== undefined ? quoted[1].replace(/\\(.)/g, "$1") : quoted[2]!.replace(/''/g, "'");
+  return v.replace(/\s+#.*$/, "").trim();
+}
+
+/**
+ * The top-level `version`, `license` and `repository-code` of a CITATION.cff.
+ * A small line reader rather than a YAML parser (ossready has no YAML
+ * dependency): only unindented `key: value` lines count, and a block list is
+ * read for `license` (`license:` then `- MIT`), kept only when it has exactly
+ * one entry. Flow collections and multi-line scalars are ignored.
+ */
+export function parseCitationFields(text: string): CitationFields {
+  const out: CitationFields = {};
+  const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i]!.match(/^(version|license|repository-code)\s*:(.*)$/);
+    if (!m) continue;
+    const key = m[1] as keyof CitationFields;
+    const value = yamlScalar(m[2] ?? "");
+    if (value && !/^[[{|>&*!]/.test(value)) {
+      out[key] = value;
+    } else if (!value && key === "license") {
+      const items: string[] = [];
+      for (let j = i + 1; j < lines.length; j++) {
+        const line = lines[j]!;
+        if (!line.trim() || /^\s*#/.test(line)) continue;
+        const item = line.match(/^\s*-\s+(.+)$/);
+        if (!item) break;
+        items.push(yamlScalar(item[1]!));
+      }
+      if (items.length === 1 && items[0]) out.license = items[0];
+    }
+  }
+  return out;
+}
+
+/** `1.2.0` and `v1.2.0` name the same release. */
+function sameVersion(a: string, b: string): boolean {
+  return a.replace(/^v(?=\d)/i, "") === b.replace(/^v(?=\d)/i, "");
+}
+
+/**
+ * pkg-citation: GitHub's "Cite this repository" button, Zenodo and citation
+ * managers read CITATION.cff, so a `version` or `license` that drifted from
+ * package.json (a release bumped one file but not the other) or a
+ * `repository-code` left pointing at an old or template repo gets cited as-is.
+ * Fields the file leaves out are not required; no CITATION.cff passes.
+ */
+export async function evaluateCitation(root: string, pkg: PackageJson): Promise<PackageJsonOutcome> {
+  const text = await readText(root, "CITATION.cff");
+  if (text === undefined) return { ok: true, foundAt: "package.json (no CITATION.cff)" };
+  const cff = parseCitationFields(text);
+  const problems: string[] = [];
+
+  const version = nonEmpty(pkg.version) ? pkg.version.trim() : undefined;
+  if (cff.version && version && !sameVersion(cff.version, version)) {
+    problems.push(
+      `CITATION.cff "version" is ${cff.version} but package.json is ${version}, so citations name the wrong release; update "version" (and "date-released") in CITATION.cff when you bump package.json`,
+    );
+  }
+
+  const license = nonEmpty(pkg.license) ? pkg.license.trim() : undefined;
+  const isExpression = (v: string) => /\s(OR|AND|WITH)\s|[()]/i.test(v);
+  if (
+    cff.license &&
+    license &&
+    !isExpression(license) &&
+    !isExpression(cff.license) &&
+    cff.license.toLowerCase() !== license.toLowerCase()
+  ) {
+    problems.push(`CITATION.cff "license" is ${cff.license} but package.json says ${license}; make them match`);
+  }
+
+  const repoUrl = linkUrl(pkg.repository);
+  const repo = repoUrl ? githubRepoFromUrl(repoUrl) : undefined;
+  const cited = cff["repository-code"] ? githubRepoFromUrl(cff["repository-code"]) : undefined;
+  if (repo && cited && !sameGithubRepo(repo, cited)) {
+    problems.push(
+      `CITATION.cff "repository-code" is ${githubSlug(cited)} but package.json "repository" is ${githubSlug(repo)}; point both (and "url") at the same repository`,
+    );
+  }
+
+  return problems.length ? { ok: false, detail: problems.join("; ") } : { ok: true, foundAt: "CITATION.cff" };
 }
 
 /** Lifecycle scripts npm (and pnpm, Yarn, Bun) run before packing or publishing. */
