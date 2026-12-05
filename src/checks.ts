@@ -267,10 +267,11 @@ export const CHECK_CATALOG: readonly CheckInfo[] = [
     id: "pkg-engines",
     title: "package.json engines.node",
     level: "recommended",
-    description: "`package.json` declares the supported Node.js range in `engines.node`.",
+    description:
+      "`package.json` declares the supported Node.js range in `engines.node` as a semver range npm can read (an invalid one such as `22+` or `>=22,<25` makes every install warn `EBADENGINE`, and `engine-strict` installs fail), and a Node version pinned in `.nvmrc` or `.node-version` falls inside it, so `nvm use` and setup-node's `node-version-file` do not pick an unsupported Node. Aliases such as `lts/*` are not compared.",
     fixable: "no",
     fix: BY_HAND,
-    looksAt: "`package.json` `engines.node`",
+    looksAt: "`package.json` `engines.node`, plus `.nvmrc` and `.node-version` in the repo root",
     group: "package-json",
     runsWhen: PACKAGE_JSON_RUNS,
   },

@@ -238,9 +238,9 @@ package.json repository, bugs and homepage (recommended). `package.json` has `re
 
 ### `pkg-engines`
 
-package.json engines.node (recommended). `package.json` declares the supported Node.js range in `engines.node`.
+package.json engines.node (recommended). `package.json` declares the supported Node.js range in `engines.node` as a semver range npm can read (an invalid one such as `22+` or `>=22,<25` makes every install warn `EBADENGINE`, and `engine-strict` installs fail), and a Node version pinned in `.nvmrc` or `.node-version` falls inside it, so `nvm use` and setup-node's `node-version-file` do not pick an unsupported Node. Aliases such as `lts/*` are not compared.
 
-- Looks at: `package.json` `engines.node`
+- Looks at: `package.json` `engines.node`, plus `.nvmrc` and `.node-version` in the repo root
 - Runs: only when a `package.json` exists, is valid JSON and is not `"private": true`
 - Fix: no. Report only: edit `package.json` by hand.
 

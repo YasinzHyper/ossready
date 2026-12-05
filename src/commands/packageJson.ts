@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { checkInfo } from "../checks.js";
 import { ADD_LINKS_COMMAND, githubRepoFromUrl, gitRemoteUrls } from "../utils/github.js";
 import { npmNameProblem, suggestNpmName } from "../utils/npmName.js";
+import { parseNodeRange, parseNodeVersionFile, rangeAllows } from "../utils/nodeRange.js";
 
 /**
  * npm publish-readiness checks for `ossready doctor`. They only run when the
@@ -52,7 +53,7 @@ export const PACKAGE_JSON_CHECKS: readonly PackageJsonCheckDef[] = [
   {
     id: "pkg-engines",
     label: checkInfo("pkg-engines").title,
-    hint: 'Declare the supported Node.js range in "engines": { "node": ">=22.12" }.',
+    hint: 'Declare the supported Node.js range in "engines": { "node": ">=22.12" }, and keep .nvmrc / .node-version inside it.',
   },
   {
     id: "pkg-files",
@@ -574,6 +575,47 @@ async function evaluateBin(root: string, pkg: PackageJson): Promise<PackageJsonO
   return { ok: true, foundAt: checked.join(", ") || "package.json" };
 }
 
+/** Node version manager files `pkg-engines` compares with `engines.node`, in the order nvm / fnm / setup-node users meet them. */
+export const NODE_VERSION_FILES = [".nvmrc", ".node-version"] as const;
+
+/**
+ * pkg-engines beyond "is it set": npm must be able to read the range (an
+ * invalid one such as `22+` fails semver.satisfies for every Node, so every
+ * install warns EBADENGINE and `engine-strict` refuses to install), and a Node
+ * pinned in `.nvmrc` / `.node-version` must be one the range allows, or
+ * `nvm use` and setup-node's `node-version-file` run an unsupported Node.
+ */
+async function evaluateEngines(root: string, range: string): Promise<PackageJsonOutcome> {
+  const parsed = parseNodeRange(range);
+  if (!parsed) {
+    return {
+      ok: false,
+      detail: `"engines": { "node": "${range}" } is not a semver range npm understands, so every install warns EBADENGINE (and fails with engine-strict); use e.g. ">=22.12" (combine bounds with a space, alternatives with ||)`,
+    };
+  }
+  const problems: string[] = [];
+  const pinned: string[] = [];
+  for (const file of NODE_VERSION_FILES) {
+    let text: string;
+    try {
+      text = await readFile(join(root, file), "utf8");
+    } catch {
+      continue;
+    }
+    const pin = parseNodeVersionFile(text);
+    if (!pin) continue;
+    if (rangeAllows(parsed, pin.version)) pinned.push(`matches ${file} ${pin.raw}`);
+    else problems.push(`${file} pins Node ${pin.raw}, which "engines.node" (${range}) does not allow`);
+  }
+  if (problems.length) {
+    return {
+      ok: false,
+      detail: `${problems.join("; ")}, so \`nvm use\` and setup-node's node-version-file pick an unsupported Node; update the file or "engines.node" so they agree`,
+    };
+  }
+  return { ok: true, foundAt: pinned.length ? `package.json (${range}, ${pinned.join(", ")})` : "package.json" };
+}
+
 const SEMVER_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 
 /** Run every publish-readiness check against a parsed package.json. Keyed by check id. */
@@ -646,7 +688,7 @@ export async function evaluatePackageJson(
   // engines.node
   out["pkg-engines"] =
     isObject(pkg.engines) && nonEmpty(pkg.engines.node)
-      ? pass()
+      ? await evaluateEngines(root, pkg.engines.node)
       : fail('declare the supported Node.js range, e.g. "engines": { "node": ">=22.12" }');
 
   // files / .npmignore
