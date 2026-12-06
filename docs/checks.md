@@ -222,9 +222,9 @@ package.json description (recommended). `package.json` has a one-line `descripti
 
 ### `pkg-license`
 
-package.json license (recommended). `package.json` `license` is an SPDX id that matches the LICENSE file when that file is recognisably MIT or Apache-2.0.
+package.json license (recommended). `package.json` `license` is an SPDX id that matches the LICENSE / COPYING file when that file is a recognisable licence text (MIT, MIT-0, Apache-2.0, ISC, 0BSD, BSD-2/3/4-Clause, GPL-2.0/3.0, LGPL-2.0/2.1/3.0, AGPL-3.0, MPL-2.0, Unlicense, BSL-1.0, CC0-1.0). GNU `-only` / `-or-later` forms match their text, and SPDX expressions and `SEE LICENSE IN` are not compared.
 
-- Looks at: `package.json` `license` and the `LICENSE` file in the repo root
+- Looks at: `package.json` `license` and the `LICENSE` / `COPYING` file in the repo root
 - Runs: only when a `package.json` exists, is valid JSON and is not `"private": true`
 - Fix: no. Report only: edit `package.json` by hand.
 

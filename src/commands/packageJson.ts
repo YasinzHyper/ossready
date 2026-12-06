@@ -3,7 +3,10 @@ import { join } from "node:path";
 import { checkInfo } from "../checks.js";
 import { ADD_LINKS_COMMAND, githubRepoFromUrl, gitRemoteUrls } from "../utils/github.js";
 import { npmNameProblem, suggestNpmName } from "../utils/npmName.js";
+import { comparableLicense, detectLicenseSpdx, sameLicense } from "../utils/license.js";
 import { parseNodeRange, parseNodeVersionFile, rangeAllows } from "../utils/nodeRange.js";
+
+export { detectLicenseSpdx };
 
 /**
  * npm publish-readiness checks for `ossready doctor`. They only run when the
@@ -213,15 +216,6 @@ async function licenseFile(root: string): Promise<{ name: string; text: string }
   } catch {
     return undefined;
   }
-}
-
-/** SPDX id of a LICENSE text when it is recognisable (MIT or Apache-2.0); undefined otherwise. */
-export function detectLicenseSpdx(text: string): string | undefined {
-  if (/^\s*MIT License/i.test(text) || /Permission is hereby granted, free of charge/i.test(text)) {
-    return "MIT";
-  }
-  if (/Apache License/i.test(text) && /Version 2\.0/i.test(text)) return "Apache-2.0";
-  return undefined;
 }
 
 /** Files npm always publishes, whatever `files` says. */
@@ -661,8 +655,7 @@ export async function evaluatePackageJson(
     const declared = pkg.license.trim();
     const file = await licenseFile(root);
     const detected = file ? detectLicenseSpdx(file.text) : undefined;
-    const isExpression = /\s(OR|AND|WITH)\s|[()]/i.test(declared);
-    if (file && detected && !isExpression && declared.toLowerCase() !== detected.toLowerCase()) {
+    if (file && detected && comparableLicense(declared) && !sameLicense(declared, detected)) {
       out["pkg-license"] = fail(
         `package.json says "${declared}" but ${file.name} looks like ${detected}; make them match`,
       );
