@@ -244,10 +244,10 @@ export const CHECK_CATALOG: readonly CheckInfo[] = [
     title: "package.json license",
     level: "recommended",
     description:
-      "`package.json` `license` is an SPDX id that matches the LICENSE file when that file is recognisably MIT or Apache-2.0.",
+      "`package.json` `license` is an SPDX id that matches the LICENSE / COPYING file when that file is a recognisable licence text (MIT, MIT-0, Apache-2.0, ISC, 0BSD, BSD-2/3/4-Clause, GPL-2.0/3.0, LGPL-2.0/2.1/3.0, AGPL-3.0, MPL-2.0, Unlicense, BSL-1.0, CC0-1.0). GNU `-only` / `-or-later` forms match their text, and SPDX expressions and `SEE LICENSE IN` are not compared.",
     fixable: "no",
     fix: BY_HAND,
-    looksAt: "`package.json` `license` and the `LICENSE` file in the repo root",
+    looksAt: "`package.json` `license` and the `LICENSE` / `COPYING` file in the repo root",
     group: "package-json",
     runsWhen: PACKAGE_JSON_RUNS,
   },

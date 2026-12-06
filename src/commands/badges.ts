@@ -7,6 +7,7 @@ import {
   gitRemoteUrl,
   inferGithubOwnerFromGit,
 } from "../utils/github.js";
+import { detectLicenseSpdx } from "../utils/license.js";
 
 /** Markers that delimit the managed badge block in README.md. */
 export const BADGES_START = "<!-- ossready:badges:start -->";
@@ -101,11 +102,8 @@ async function detectLicense(root: string, pkg: PackageJsonLike | undefined): Pr
   for (const name of ["LICENSE", "LICENSE.md", "LICENSE.txt"]) {
     try {
       const text = await readFile(join(root, name), "utf8");
-      if (/Apache License/i.test(text) && /Version 2\.0/.test(text)) return "Apache-2.0";
-      if (/MIT License/i.test(text) || /Permission is hereby granted, free of charge/i.test(text)) return "MIT";
-      if (/GNU GENERAL PUBLIC LICENSE/.test(text) && /Version 3/.test(text)) return "GPL-3.0";
-      if (/BSD 3-Clause/i.test(text)) return "BSD-3-Clause";
-      if (/ISC License/i.test(text)) return "ISC";
+      const spdx = detectLicenseSpdx(text);
+      if (spdx) return spdx;
     } catch {
       // try the next name
     }
