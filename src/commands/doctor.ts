@@ -13,6 +13,12 @@ import {
 import { closest } from "../cliErrors.js";
 import { classifyActionRef } from "../templates/actions.js";
 import { isManaged } from "../templates/managed.js";
+import {
+  analyzeCodeowners,
+  CODEOWNERS_DIRS,
+  formatCodeownersProblem,
+  type CodeownersProblem,
+} from "../utils/codeowners.js";
 import { GITHUB_OWNER_RE } from "../utils/github.js";
 import {
   BADGES_END,
@@ -150,6 +156,22 @@ export type WorkflowActionsStatus =
     }
   | { status: "skipped"; reason: string };
 
+export type CodeownersRulesStatus =
+  | {
+      status: "checked";
+      /** The CODEOWNERS file GitHub uses: the first of `.github/`, the repo root and `docs/` */
+      file: string;
+      /** Rules (path pattern lines) in it */
+      rules: number;
+      /** Rules that assign at least one owner GitHub accepts */
+      ownedRules: number;
+      /** Lines GitHub cannot apply as written (these fail the check) */
+      problems: CodeownersProblem[];
+      /** Other CODEOWNERS files GitHub ignores because `file` comes first (these fail the check) */
+      shadowed: string[];
+    }
+  | { status: "skipped"; reason: string };
+
 export type ReadmeBadgesStatus =
   | {
       status: "checked";
@@ -211,6 +233,8 @@ export interface DoctorReport {
   packageJson: PackageJsonStatus;
   /** Whether the GitHub Actions version check ran (skipped without workflow files) */
   workflowActions: WorkflowActionsStatus;
+  /** Whether the CODEOWNERS rules check ran (skipped without a CODEOWNERS file) */
+  codeownersRules: CodeownersRulesStatus;
   /** Whether the README badge check ran (skipped without a root README.md) */
   readmeBadges: ReadmeBadgesStatus;
   /** Whether the managed-files check ran (skipped when no file carries the ossready marker) */
@@ -472,7 +496,8 @@ const CHECKS: CheckDef[] = [
 /**
  * Public, data-only view of the file checks that always run (without matcher functions).
  * The npm publish-readiness checks are listed separately in `PACKAGE_JSON_CHECKS`,
- * the GitHub Actions version check in `WORKFLOW_ACTIONS_CHECK`, the README
+ * the GitHub Actions version check in `WORKFLOW_ACTIONS_CHECK`, the
+ * CODEOWNERS rules check in `CODEOWNERS_RULES_CHECK`, the README
  * badge check in `README_BADGES_CHECK`, and the managed-files check in
  * `MANAGED_FILES_CHECK`. Every check's id, label and level come from the
  * catalogue in src/checks.ts (`CHECK_CATALOG`).
@@ -519,6 +544,14 @@ export const DEPENDABOT_ACTIONS_CHECK: DoctorCheck = {
   scaffoldPath: ".github/dependabot.yml",
   hint: 'Add `- package-ecosystem: github-actions` with `directory: "/"` and a weekly `schedule:` under `updates:`, so Dependabot opens pull requests for action pins.',
   group: "workflow-actions",
+};
+
+/** Recommended check that runs only when a CODEOWNERS file exists. */
+export const CODEOWNERS_RULES_CHECK: DoctorCheck = {
+  ...catalogued("codeowners-rules"),
+  scaffoldPath: ".github/CODEOWNERS",
+  hint: "Start each rule with a path pattern and give it owners GitHub accepts (`@user`, `@org/team` or an email), e.g. `* @octocat`; GitHub lists the lines it skipped on the file's page on github.com.",
+  group: "codeowners-rules",
 };
 
 /** Recommended check that runs only when a root `README.md` exists. */
@@ -924,6 +957,53 @@ export function formatActionFinding(f: WorkflowActionFinding): string {
 }
 
 /**
+ * Read the CODEOWNERS file GitHub uses (`.github/`, then the repo root, then
+ * `docs/`; the first one found wins) and check that its rules can request
+ * reviews: every line has a path pattern, owners are `@user`, `@org/team` or an
+ * email (not a template placeholder), patterns avoid the gitignore syntax
+ * CODEOWNERS lacks, at least one rule has an owner, and no second CODEOWNERS
+ * file is silently ignored.
+ */
+export async function checkCodeownersRules(root: string): Promise<CodeownersRulesStatus> {
+  const found: string[] = [];
+  for (const dir of CODEOWNERS_DIRS) {
+    const hit = (await listFiles(join(root, dir))).find((e) => e.toLowerCase() === "codeowners");
+    if (hit) found.push(dir ? `${dir}/${hit}` : hit);
+  }
+  const [file, ...shadowed] = found;
+  if (!file) return { status: "skipped", reason: "no CODEOWNERS file" };
+  let text: string;
+  try {
+    text = await readFile(join(root, file), "utf8");
+  } catch {
+    return { status: "skipped", reason: `${file} could not be read` };
+  }
+  const { rules, ownedRules, problems } = analyzeCodeowners(text);
+  return { status: "checked", file, rules, ownedRules, problems, shadowed };
+}
+
+/** Whether the CODEOWNERS rules check passes. */
+export function codeownersRulesOk(s: Extract<CodeownersRulesStatus, { status: "checked" }>): boolean {
+  return s.ownedRules > 0 && s.problems.length === 0 && s.shadowed.length === 0;
+}
+
+/** Each reason the CODEOWNERS rules check failed, without the hint. */
+export function codeownersRulesFindings(s: Extract<CodeownersRulesStatus, { status: "checked" }>): string[] {
+  const out = s.problems.map((p) => `${s.file} ${formatCodeownersProblem(p)}`);
+  if (s.ownedRules === 0) {
+    out.push(
+      s.rules === 0
+        ? `${s.file} has no rules (only comments or blank lines), so GitHub requests no reviews`
+        : `${s.file} has no rule with a valid owner, so GitHub requests no reviews`,
+    );
+  }
+  for (const other of s.shadowed) {
+    out.push(`${other} is ignored because GitHub uses ${s.file} first; merge its rules and delete it`);
+  }
+  return out;
+}
+
+/**
  * Compare README.md's badge block with what `ossready badges` would generate.
  * The owner comes from `githubOwner`, else package.json GitHub links, else the
  * repo's own origin remote: the same sources `doctor --fix` uses.
@@ -1183,6 +1263,20 @@ export async function runDoctor(directory: string, options: RunDoctorOptions = {
     }
   }
 
+  let codeownersRules = await checkCodeownersRules(root);
+  if (codeownersRules.status === "checked") {
+    const ok = codeownersRulesOk(codeownersRules);
+    results.push({
+      ...CODEOWNERS_RULES_CHECK,
+      ok,
+      ...(ok
+        ? { foundAt: codeownersRules.file }
+        : {
+            detail: `${codeownersRulesFindings(codeownersRules).join("; ")}. ${CODEOWNERS_RULES_CHECK.hint}`,
+          }),
+    });
+  }
+
   let readmeBadges = await checkReadmeBadges(root, githubOwner);
   if (readmeBadges.status === "checked") {
     const ok = readmeBadges.state === "current";
@@ -1227,6 +1321,9 @@ export async function runDoctor(directory: string, options: RunDoctorOptions = {
   if (workflowActions.status === "checked" && !filtered.some((r) => r.group === "workflow-actions")) {
     workflowActions = FILTERED_OUT;
   }
+  if (codeownersRules.status === "checked" && !filtered.some((r) => r.group === "codeowners-rules")) {
+    codeownersRules = FILTERED_OUT;
+  }
   if (readmeBadges.status === "checked" && !filtered.some((r) => r.group === "readme-badges")) {
     readmeBadges = FILTERED_OUT;
   }
@@ -1244,6 +1341,7 @@ export async function runDoctor(directory: string, options: RunDoctorOptions = {
     missingRecommended: filtered.filter((r) => !r.ok && r.level === "recommended").length,
     packageJson,
     workflowActions,
+    codeownersRules,
     readmeBadges,
     managedFiles,
     strict: strict.strict,
@@ -1366,6 +1464,25 @@ export function formatDoctorReport(report: DoctorReport): string {
     lines.push("");
   }
 
+  const co = report.codeownersRules;
+  if (co?.status === "checked") {
+    lines.push(`  CODEOWNERS (${co.file}, recommended):`);
+    if (codeownersRulesOk(co)) {
+      lines.push(
+        `    ✔ ${CODEOWNERS_RULES_CHECK.label} (${co.ownedRules} rule${co.ownedRules === 1 ? "" : "s"} with owners)`,
+      );
+    } else {
+      const findings = codeownersRulesFindings(co);
+      lines.push(`    ⚠ ${CODEOWNERS_RULES_CHECK.label} — ${findings.length} problem${findings.length === 1 ? "" : "s"}:`);
+      for (const f of findings) lines.push(`      ${f}`);
+      lines.push(`      ${CODEOWNERS_RULES_CHECK.hint}`);
+    }
+    lines.push("");
+  } else if (co?.status === "skipped") {
+    lines.push(`  CODEOWNERS rules: skipped — ${co.reason}`);
+    lines.push("");
+  }
+
   const rb = report.readmeBadges;
   if (rb?.status === "checked") {
     const r = report.results.find((x) => x.group === "readme-badges");
@@ -1442,12 +1559,16 @@ export function markdownCell(text: string): string {
 }
 
 /** The conditional check groups, as the Markdown report names them when they are skipped. */
-const MARKDOWN_GROUPS: readonly [label: string, key: "packageJson" | "workflowActions" | "readmeBadges" | "managedFiles"][] = [
+const MARKDOWN_GROUPS: readonly [
+  label: string,
+  key: "packageJson" | "workflowActions" | "codeownersRules" | "readmeBadges" | "managedFiles",
+][] = [
   ["npm publish readiness (`package.json`)", "packageJson"],
   [
     "GitHub Actions workflows (`workflow-actions`, `workflow-permissions`, `workflow-injection`, `workflow-untrusted-checkout`, `dependabot-actions`)",
     "workflowActions",
   ],
+  ["CODEOWNERS rules (`codeowners-rules`)", "codeownersRules"],
   ["README badges (`readme-badges`)", "readmeBadges"],
   ["ossready-managed files (`managed-files`)", "managedFiles"],
 ];

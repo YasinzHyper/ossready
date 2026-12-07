@@ -14,7 +14,12 @@ export type DoctorLevel = "required" | "recommended";
 export type FixSupport = "yes" | "partial" | "no";
 
 /** Checks that run only when they apply (see `CheckInfo.runsWhen`). */
-export type CheckGroup = "package-json" | "workflow-actions" | "readme-badges" | "managed-files";
+export type CheckGroup =
+  | "package-json"
+  | "workflow-actions"
+  | "codeowners-rules"
+  | "readme-badges"
+  | "managed-files";
 
 export interface CheckInfo {
   /** Stable identifier, as in `doctor --json` results */
@@ -436,6 +441,19 @@ export const CHECK_CATALOG: readonly CheckInfo[] = [
     group: "workflow-actions",
     runsWhen:
       "only when `.github/workflows/*.yml` or `*.yaml` files and a `.github/dependabot.yml` or `.yaml` exist (without a config the `dependabot` check fails instead)",
+  },
+  {
+    id: "codeowners-rules",
+    title: "CODEOWNERS rules GitHub can apply",
+    level: "recommended",
+    description:
+      "The CODEOWNERS file assigns reviewers with rules GitHub accepts: a path pattern, then `@user`, `@org/team` or email owners.",
+    fixable: "partial",
+    fix: "Adds a catch-all `* @owner` rule to a CODEOWNERS file with no rules (such as the one `ossready init` writes without `--github-owner`) when the GitHub owner is known; other problems are left for you to fix.",
+    looksAt:
+      "the CODEOWNERS file GitHub uses (`.github/`, then the repo root, then `docs/`): lines with no path pattern, malformed or placeholder owners (`@YOUR_GITHUB_USERNAME`), `!` / `[ ]` / `\\#` patterns CODEOWNERS does not support, no rule with an owner, and other CODEOWNERS files GitHub ignores",
+    group: "codeowners-rules",
+    runsWhen: "only when a CODEOWNERS file exists in the repo root, `.github/` or `docs/` (without one the `codeowners` check fails instead)",
   },
   {
     id: "readme-badges",

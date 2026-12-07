@@ -1,5 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
+import { codeownersText } from "../templates/github.js";
 import { buildScaffoldFiles, type ScaffoldFile } from "../templates/index.js";
 import type { ScaffoldOptions } from "../templates/types.js";
 import { assertValidEmail, normalizeOptionalEmail } from "../utils/email.js";
@@ -88,6 +89,13 @@ export interface FixPlan {
    * `doctorCommand` when the managed-files check fails.
    */
   managedFiles?: { update: string[] };
+  /**
+   * CODEOWNERS file with no rules that gets a catch-all `* @owner` rule (set
+   * only when the GitHub owner is known). ossready's own no-owner placeholder
+   * file is rewritten as the owner template; any other rule-less file keeps its
+   * text and gets the rule appended.
+   */
+  codeowners?: { path: string; owner: string };
   /** Options inferred from the repo and flags */
   options: ScaffoldOptions;
 }
@@ -297,7 +305,7 @@ export async function planPackageJsonLinks(
 export async function planFix(
   report: DoctorReport,
   flags: FixFlags = {},
-): Promise<FixPlan & { files: ScaffoldFile[]; packageJsonContent?: string }> {
+): Promise<FixPlan & { files: ScaffoldFile[]; packageJsonContent?: string; codeownersContent?: string }> {
   const root = report.directory;
   const { options, licenseKnown } = await inferScaffoldOptions(root, flags);
   const templates = new Map(buildScaffoldFiles(options).map((f) => [f.path, f]));
@@ -309,6 +317,8 @@ export async function planFix(
   let packageJson: FixPlan["packageJson"];
   let packageJsonContent: string | undefined;
   let readmeBadges: FixPlan["readmeBadges"];
+  let codeowners: FixPlan["codeowners"];
+  let codeownersContent: string | undefined;
 
   for (const result of report.results) {
     if (result.ok) continue;
@@ -366,6 +376,31 @@ export async function planFix(
         id: result.id,
         reason: `${file} has no \`github-actions\` entry — add \`- package-ecosystem: github-actions\` with \`directory: "/"\` and a \`schedule:\`; an ossready-managed dependabot.yml is updated by \`ossready sync --write\``,
       });
+      continue;
+    }
+    if (result.id === "codeowners-rules") {
+      // Only a CODEOWNERS with no rules at all is filled in, and only with the
+      // known owner; fixing someone's rules is the maintainer's call.
+      const co = report.codeownersRules?.status === "checked" ? report.codeownersRules : undefined;
+      const owner = options.githubOwner;
+      if (co && owner && co.rules === 0 && co.problems.length === 0 && co.shadowed.length === 0) {
+        try {
+          const current = await readFile(resolve(root, co.file), "utf8");
+          codeownersContent =
+            current === codeownersText()
+              ? codeownersText({ githubOwner: owner })
+              : `${current}${current === "" || current.endsWith("\n") ? "" : "\n"}* @${owner}\n`;
+          codeowners = { path: co.file, owner };
+          continue;
+        } catch {
+          // unreadable: fall through to the by-hand reason
+        }
+      }
+      const reason =
+        co && co.rules === 0 && co.problems.length === 0 && co.shadowed.length === 0
+          ? `could not infer the GitHub owner — pass --github-owner <you> to add \`* @<you>\` to ${co.file}`
+          : `edit CODEOWNERS by hand: ${result.detail ?? result.hint}`;
+      skipped.push({ id: result.id, reason });
       continue;
     }
     if (result.group === "workflow-actions") {
@@ -432,9 +467,11 @@ export async function planFix(
     skipped,
     ...(packageJson ? { packageJson } : {}),
     ...(readmeBadges ? { readmeBadges } : {}),
+    ...(codeowners ? { codeowners } : {}),
     options,
     files,
     ...(packageJsonContent ? { packageJsonContent } : {}),
+    ...(codeownersContent !== undefined ? { codeownersContent } : {}),
   };
 }
 
@@ -446,13 +483,16 @@ export async function planFix(
  * updated separately by `doctorCommand`, through `ossready sync`.)
  */
 export async function applyFix(report: DoctorReport, flags: FixFlags = {}): Promise<FixPlan> {
-  const { files, packageJsonContent, ...plan } = await planFix(report, flags);
+  const { files, packageJsonContent, codeownersContent, ...plan } = await planFix(report, flags);
   if (!flags.dryRun) {
     for (const file of files) {
       await writeFileSafe(resolve(report.directory, file.path), file.content, false);
     }
     if (packageJsonContent) {
       await writeFile(resolve(report.directory, "package.json"), packageJsonContent, "utf8");
+    }
+    if (plan.codeowners && codeownersContent !== undefined) {
+      await writeFile(resolve(report.directory, plan.codeowners.path), codeownersContent, "utf8");
     }
     if (plan.readmeBadges) {
       const path = resolve(report.directory, "README.md");
@@ -489,12 +529,17 @@ export function formatFixPlan(plan: FixPlan, dryRun: boolean): string {
   if (plan.create.length) {
     lines.push(`  ${dryRun ? "Would create" : "Created"} (${plan.create.length}):`);
     for (const p of plan.create) lines.push(`    + ${p}`);
-  } else if (!plan.packageJson && !plan.readmeBadges && !managedUpdates.length) {
+  } else if (!plan.packageJson && !plan.readmeBadges && !plan.codeowners && !managedUpdates.length) {
     lines.push("  Nothing to create.");
   }
   if (plan.packageJson) {
     lines.push(
       `  ${dryRun ? "Would add to" : "Added to"} package.json: ${plan.packageJson.add.join(", ")}`,
+    );
+  }
+  if (plan.codeowners) {
+    lines.push(
+      `  ${dryRun ? "Would add" : "Added"} \`* @${plan.codeowners.owner}\` to ${plan.codeowners.path} (it had no rules)`,
     );
   }
   if (plan.readmeBadges) {

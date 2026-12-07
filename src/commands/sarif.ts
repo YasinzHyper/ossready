@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { CHECK_CATALOG, plainText, type DoctorLevel } from "../checks.js";
 import type { DoctorReport, DoctorResult } from "./doctor.js";
+import { formatCodeownersProblem } from "../utils/codeowners.js";
 
 /**
  * SARIF 2.1.0 output for `ossready doctor --sarif`, so missing OSS-readiness
@@ -178,6 +179,30 @@ export function findingsFor(result: DoctorResult, report: DoctorReport): Finding
         key: `${f.action}@${f.ref}:${f.line}`,
       }));
     }
+  }
+  if (result.id === "codeowners-rules" && report.codeownersRules?.status === "checked") {
+    const co = report.codeownersRules;
+    const out: Finding[] = co.problems.map((p) => ({
+      message: `${plainText(formatCodeownersProblem(p))}. ${plainText(result.hint)}`,
+      path: co.file,
+      line: p.line,
+      key: `${p.kind}:${p.line}:${p.value}`,
+    }));
+    if (co.ownedRules === 0) {
+      out.push({
+        message: `${co.file} has no rule with a valid owner, so GitHub requests no reviews. ${plainText(result.hint)}`,
+        path: co.file,
+        key: "no-owners",
+      });
+    }
+    for (const other of co.shadowed) {
+      out.push({
+        message: `${other} is ignored because GitHub uses ${co.file} first; merge its rules and delete it.`,
+        path: other,
+        key: `shadowed:${other}`,
+      });
+    }
+    if (out.length) return out;
   }
   if (result.group === "managed-files" && report.managedFiles.status === "checked") {
     const stale = report.managedFiles.files.filter((f) => f.status === "outdated");

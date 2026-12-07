@@ -2,7 +2,7 @@
 
 # `ossready doctor` checks
 
-`ossready doctor` runs 39 checks, 8 required and 31 recommended. 19 of them always run. The other 20 run only when they apply: 13 `package.json` checks for npm publish readiness, `workflow-actions`, `workflow-permissions`, `workflow-injection`, `workflow-untrusted-checkout`, `dependabot-actions`, `readme-badges` and `managed-files`.
+`ossready doctor` runs 40 checks, 8 required and 32 recommended. 19 of them always run. The other 21 run only when they apply: 13 `package.json` checks for npm publish readiness, `workflow-actions`, `workflow-permissions`, `workflow-injection`, `workflow-untrusted-checkout`, `dependabot-actions`, `codeowners-rules`, `readme-badges` and `managed-files`.
 
 Required checks make `ossready doctor` exit with code 1 when they fail. Recommended checks are warnings that fail the run only with `--strict`. The Fix column says whether `ossready doctor --fix` can fix a failing check: yes, partial (only in some cases, see the check) or no (report only).
 
@@ -47,6 +47,7 @@ Print this catalogue in a terminal with `ossready doctor --list`, or as JSON wit
 | `workflow-injection`          | Workflow script injection                  | recommended | no      |
 | `workflow-untrusted-checkout` | Untrusted checkout in privileged workflows | recommended | no      |
 | `dependabot-actions`          | Dependabot updates for GitHub Actions      | recommended | no      |
+| `codeowners-rules`            | CODEOWNERS rules GitHub can apply          | recommended | partial |
 | `readme-badges`               | README badges                              | recommended | partial |
 | `managed-files`               | ossready-managed files up to date          | recommended | yes     |
 
@@ -347,6 +348,14 @@ Dependabot updates for GitHub Actions (recommended). A repo with workflows and a
 - Looks at: the `package-ecosystem:` entries in `.github/dependabot.yml` or `.github/dependabot.yaml`
 - Runs: only when `.github/workflows/*.yml` or `*.yaml` files and a `.github/dependabot.yml` or `.yaml` exist (without a config the `dependabot` check fails instead)
 - Fix: no. Report only: add `- package-ecosystem: github-actions` with `directory: "/"` and a `schedule:` under `updates:`; `ossready sync --write` updates an ossready-managed `dependabot.yml`.
+
+### `codeowners-rules`
+
+CODEOWNERS rules GitHub can apply (recommended). The CODEOWNERS file assigns reviewers with rules GitHub accepts: a path pattern, then `@user`, `@org/team` or email owners.
+
+- Looks at: the CODEOWNERS file GitHub uses (`.github/`, then the repo root, then `docs/`): lines with no path pattern, malformed or placeholder owners (`@YOUR_GITHUB_USERNAME`), `!` / `[ ]` / `\#` patterns CODEOWNERS does not support, no rule with an owner, and other CODEOWNERS files GitHub ignores
+- Runs: only when a CODEOWNERS file exists in the repo root, `.github/` or `docs/` (without one the `codeowners` check fails instead)
+- Fix: partial. Adds a catch-all `* @owner` rule to a CODEOWNERS file with no rules (such as the one `ossready init` writes without `--github-owner`) when the GitHub owner is known; other problems are left for you to fix.
 
 ### `readme-badges`
 
