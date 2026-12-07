@@ -276,9 +276,9 @@ Pipe `--markdown` into `$GITHUB_STEP_SUMMARY` or a sticky PR comment, or upload 
 
 `--check <id>` and `--skip <id>` narrow the audit (repeat the flag or pass a comma-separated list; ids come from `ossready doctor --list` / [docs/checks.md](docs/checks.md)). Unknown ids fail with a did-you-mean suggestion. The same filters can live in the project so every run (and CI) picks them up without retyping flags: `ossready init` (and `ossready config --init` for existing repos) writes a starter `.ossreadyrc` with `"$schema"`; put `{ "skip": ["funding", "citation"] }` there (or in `.ossreadyrc.json` / `.ossready.json`, or under `"ossready"` in `package.json`; a nested `"doctor": { "skip": [...] }` works too). Discovery order is rc file → `package.json#ossready`; `--config <path>` points at a file explicitly, and `--ignore-config` ignores discovered config (`--config` still wins). CLI `--check` replaces a config `check`; CLI `--skip` is **added** to config `skip`. Add `"strict": true` to make every plain `ossready doctor` run behave like `--strict` (missing recommended checks exit `1`); `--ignore-config` drops it for one run. Unknown config keys fail with a did-you-mean suggestion; point `"$schema"` at the shipped [`schema/ossreadyrc.schema.json`](schema/ossreadyrc.schema.json) (npm export `ossready-cli/schema.json`) for editor validation. The score, `--strict` exit code, `--json` / `--markdown` report, and `--fix` only cover the selected checks; `--json` adds a `filter` object (with `config` when a file contributed) when any filter is active. See [docs/configuration.md](docs/configuration.md) and [docs/examples.md](docs/examples.md#persistent---check----skip-via-project-config).
 
-It runs 39 checks: 8 **required** ones (exit code `1` when missing: README, LICENSE, Code of Conduct, CONTRIBUTING, SECURITY policy, issue templates, pull request template, and a CI workflow triggered on `push` / `pull_request`) and 31 **recommended** ones (warnings; fail only with `--strict`). 20 of the recommended checks run only when they apply: 13 npm publish-readiness checks when a `package.json` exists, `workflow-actions`, `workflow-permissions`, `workflow-injection` and `workflow-untrusted-checkout` when there are workflows, `dependabot-actions` when there are workflows and a Dependabot config, `readme-badges`, and `managed-files`. **[docs/checks.md](docs/checks.md) describes every check**: what it looks at, when it runs, and whether `--fix` can fix it. `ossready doctor --list` prints the same catalogue in a terminal.
+It runs 40 checks: 8 **required** ones (exit code `1` when missing: README, LICENSE, Code of Conduct, CONTRIBUTING, SECURITY policy, issue templates, pull request template, and a CI workflow triggered on `push` / `pull_request`) and 32 **recommended** ones (warnings; fail only with `--strict`). 21 of the recommended checks run only when they apply: 13 npm publish-readiness checks when a `package.json` exists, `workflow-actions`, `workflow-permissions`, `workflow-injection` and `workflow-untrusted-checkout` when there are workflows, `dependabot-actions` when there are workflows and a Dependabot config, `codeowners-rules` when there is a CODEOWNERS file, `readme-badges`, and `managed-files`. **[docs/checks.md](docs/checks.md) describes every check**: what it looks at, when it runs, and whether `--fix` can fix it. `ossready doctor --list` prints the same catalogue in a terminal.
 
-Community health files are found case-insensitively in the repo root, `.github/`, or `docs/` (the same places GitHub looks). Workflow checks (CI, CodeQL, Scorecard) inspect `.github/workflows/*.yml` contents rather than file names. A fresh `ossready init` scaffold with a GitHub owner passes every check; one without an owner passes everything except `pkg-links` until you run `ossready doctor --fix --github-owner <you>`.
+Community health files are found case-insensitively in the repo root, `.github/`, or `docs/` (the same places GitHub looks). Workflow checks (CI, CodeQL, Scorecard) inspect `.github/workflows/*.yml` contents rather than file names. A fresh `ossready init` scaffold with a GitHub owner passes every check; one without an owner passes everything except `pkg-links` and `codeowners-rules` (its CODEOWNERS is only a commented placeholder) until you run `ossready doctor --fix --github-owner <you>`, which fills in both.
 
 ### npm publish readiness (`package.json`)
 
@@ -365,6 +365,27 @@ A `${{ }}` expression inside a `run:` script is pasted into the shell script bef
 - Report-only (`--fix` lists it under "Not fixed automatically"; an ossready-managed `dependabot.yml` is updated by `ossready sync --write`). `--json` adds `workflowActions.dependabot: { "file", "ecosystems", "coversActions", "line" }`, and with `--sarif` the alert points at the config's `updates:` line.
 - The `dependabot.yml` `ossready init` scaffolds and this repo's own pass it.
 
+### CODEOWNERS rules (`codeowners-rules`)
+
+A CODEOWNERS file can exist and still request nobody's review: GitHub skips every line it cannot use and only lists those errors on the file's page on github.com. When the repo has a CODEOWNERS file, `doctor` reads the one GitHub uses (`.github/`, then the repo root, then `docs/`; the first one found wins) and flags:
+
+- a line with owners but no path pattern (`@octocat` on its own is read as a pattern that matches nothing; write `* @octocat`);
+- owners that are not `@user`, `@org/team` or an email address (`octocat` without the `@`, `@my_name`), and template placeholders such as `@YOUR_GITHUB_USERNAME` or `@your-org/your-team`;
+- patterns that use gitignore syntax CODEOWNERS does not support: `!` negation, `[ ]` character ranges and `\#` escapes;
+- a file with no rule that assigns a valid owner (only comments, like the placeholder `ossready init` writes without `--github-owner`);
+- a second CODEOWNERS file that GitHub ignores because another location comes first.
+
+```text
+  CODEOWNERS (.github/CODEOWNERS, recommended):
+    ⚠ CODEOWNERS rules GitHub can apply — 2 problems:
+      .github/CODEOWNERS line 4: owner @YOUR_GITHUB_USERNAME is a template placeholder, not a GitHub account
+      docs/CODEOWNERS is ignored because GitHub uses .github/CODEOWNERS first; merge its rules and delete it
+```
+
+- It checks the form of each owner offline; whether the user or team exists and has write access is still up to GitHub. A pattern with no owners is valid (it removes ownership) and is not flagged. A trailing ` # comment` is ignored.
+- `--fix` with a known GitHub owner (`--github-owner`, `package.json` links or the git remote) adds a catch-all `* @owner` rule to a CODEOWNERS file that has no rules at all (ossready's own placeholder is rewritten as the owner template); anything else is listed under "Not fixed automatically". `--json` adds `codeownersRules: { "file", "rules", "ownedRules", "problems": [{ "line", "kind", "value", "reason" }], "shadowed" }`, and `--sarif` / `--annotations` raise one warning per problem at its line.
+- Without a CODEOWNERS file the check does not run; the `codeowners` check (which `--fix` can write) fails instead. The CODEOWNERS `ossready init --github-owner` scaffolds and this repo's own pass it.
+
 ### README badges (`readme-badges`)
 
 `doctor` builds the badge block `ossready badges` would generate for the repo and compares it with the one between `<!-- ossready:badges:start -->` and `<!-- ossready:badges:end -->` in the root `README.md`:
@@ -410,7 +431,7 @@ A `${{ }}` expression inside a `run:` script is pasted into the shell script bef
 
 Picking a license is a legal decision, so `--fix` leaves `LICENSE` missing (and the check failing) unless the license is `MIT` / `Apache-2.0` in `package.json` or passed with `--license`. If `--fix` adds `.github/workflows/ci.yml`, review it before pushing: the template runs `lint`, `format:check`, `test`, and `build` scripts that an older repo may not have. `--json` output includes a `fix` object listing created, existing, and skipped files, plus `packageJson.add` when links were added, `readmeBadges` when the badge block was written, and `managedFiles.update` when stale managed files were updated.
 
-ossready dogfoods this: its own community health files are generated from the same templates, `tests/dogfood.test.ts` keeps them in sync, and CI runs `ossready doctor . --strict` on every push and pull request (currently 39/39: 19 file checks, 13 `package.json` checks, `workflow-actions`, `workflow-permissions`, `workflow-injection`, `workflow-untrusted-checkout`, `dependabot-actions`, `readme-badges`, and `managed-files`). Its `AGENTS.md` is written for ossready itself (real commands and guard tests), so it is checked for presence rather than byte-compared to the template.
+ossready dogfoods this: its own community health files are generated from the same templates, `tests/dogfood.test.ts` keeps them in sync, and CI runs `ossready doctor . --strict` on every push and pull request (currently 40/40: 19 file checks, 13 `package.json` checks, `workflow-actions`, `workflow-permissions`, `workflow-injection`, `workflow-untrusted-checkout`, `dependabot-actions`, `codeowners-rules`, `readme-badges`, and `managed-files`). Its `AGENTS.md` is written for ossready itself (real commands and guard tests), so it is checked for presence rather than byte-compared to the template.
 
 ### GitHub Action
 

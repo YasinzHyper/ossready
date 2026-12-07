@@ -6,6 +6,7 @@ import { BADGES_END, BADGES_START } from "../src/commands/badges.js";
 import { doctorCommand, runDoctor } from "../src/commands/doctor.js";
 import { inferScaffoldOptions } from "../src/commands/fix.js";
 import { initCommand } from "../src/commands/init.js";
+import { codeownersText } from "../src/templates/github.js";
 import { inferPromptDefaults } from "../src/prompts.js";
 import { ADD_LINKS_COMMAND, inferGithubOwnerFromGit } from "../src/utils/github.js";
 
@@ -81,9 +82,12 @@ describe("ossready init without a GitHub owner", () => {
     expect(readme).not.toContain("actions/workflows/ci.yml");
     expect(readme).not.toContain("OWNER");
 
-    // Only pkg-links fails, and it names the exact command to run.
+    // Only pkg-links and the placeholder CODEOWNERS fail, and pkg-links names the exact command to run.
     const before = await runDoctor(dir);
-    expect(before.results.filter((r) => !r.ok).map((r) => r.id)).toEqual(["pkg-links"]);
+    expect(before.results.filter((r) => !r.ok).map((r) => r.id)).toEqual(["pkg-links", "codeowners-rules"]);
+    expect(before.results.find((r) => r.id === "codeowners-rules")?.detail).toContain(
+      ".github/CODEOWNERS has no rules (only comments or blank lines), so GitHub requests no reviews",
+    );
     expect(before.results.find((r) => r.id === "readme-badges")?.ok).toBe(true);
     const links = before.results.find((r) => r.id === "pkg-links");
     expect(links?.detail).toContain(ADD_LINKS_COMMAND);
@@ -92,6 +96,9 @@ describe("ossready init without a GitHub owner", () => {
     const plain = quiet();
     await doctorCommand(dir, { fix: true });
     expect(plain.join("\n")).toContain(`pkg-links: could not infer the GitHub owner — run \`${ADD_LINKS_COMMAND}\``);
+    expect(plain.join("\n")).toContain(
+      "codeowners-rules: could not infer the GitHub owner — pass --github-owner <you> to add `* @<you>` to .github/CODEOWNERS",
+    );
     expect((await readPkg(dir)).repository).toBeUndefined();
     expect(await readFile(join(dir, "README.md"), "utf8")).toBe(readme);
     process.exitCode = undefined;
@@ -102,6 +109,8 @@ describe("ossready init without a GitHub owner", () => {
     const fixOut = fixLogs.join("\n");
     expect(fixOut).toContain("Added to package.json: repository, bugs, homepage");
     expect(fixOut).toContain("README.md badge block updated");
+    expect(fixOut).toContain("Added `* @example` to .github/CODEOWNERS (it had no rules)");
+    expect(await readFile(join(dir, ".github/CODEOWNERS"), "utf8")).toBe(codeownersText({ githubOwner: "example" }));
     const after = await readPkg(dir);
     expect(after.repository).toEqual({ type: "git", url: "git+https://github.com/example/no-owner-app.git" });
     expect(after.bugs).toEqual({ url: "https://github.com/example/no-owner-app/issues" });
