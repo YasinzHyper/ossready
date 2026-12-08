@@ -1,12 +1,17 @@
 import { githubRepoName } from "../utils/github.js";
 import type { ScaffoldOptions } from "./types.js";
 
-export function securityMdText(
-  opts: Pick<ScaffoldOptions, "name"> & {
-    githubOwner?: string;
-    securityEmail?: string;
-  },
-): string {
+type SecurityMdOptions = Pick<ScaffoldOptions, "name"> & {
+  githubOwner?: string;
+  securityEmail?: string;
+};
+
+/**
+ * The "how to report" block of SECURITY.md. Without a GitHub owner it carries
+ * the `OWNER` advisory link (and `security@example.com` without an email),
+ * which `ossready doctor --fix` swaps for the owner's block once it is known.
+ */
+export function securityReportingText(opts: SecurityMdOptions): string {
   const { name } = opts;
   const repo = githubRepoName(name);
   const owner = opts.githubOwner?.trim();
@@ -41,6 +46,12 @@ export function securityMdText(
    (replace \`OWNER\` with your GitHub username or organization).
 2. **Email** — send details to \`security@example.com\` (replace with a real contact).`;
   }
+  return reporting;
+}
+
+export function securityMdText(opts: SecurityMdOptions): string {
+  const { name } = opts;
+  const reporting = securityReportingText(opts);
 
   return `# Security Policy
 

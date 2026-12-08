@@ -136,9 +136,10 @@ describe("promptInitFlags", () => {
     const { cocEmail: _omit, ...flags } = ALL_FLAGS;
     const { io, text } = fakeIO([""]);
     const result = await promptInitFlags("unused", { ...flags, dryRun: true }, io, {});
-    expect(result).toEqual({ ...ALL_FLAGS, cocEmail: "conduct@example.com", dryRun: true });
+    // With an owner, Enter links the owner's profile instead of a placeholder address.
+    expect(result).toEqual({ ...ALL_FLAGS, cocEmail: "", dryRun: true });
     const out = text();
-    expect(out).toContain("Code of Conduct contact email");
+    expect(out).toContain("Code of Conduct contact email (optional, Enter to link github.com/given)");
     expect(out).not.toContain("Project name");
     expect(out).not.toContain("License");
   });

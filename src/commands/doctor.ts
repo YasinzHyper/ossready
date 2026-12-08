@@ -19,6 +19,7 @@ import {
   formatCodeownersProblem,
   type CodeownersProblem,
 } from "../utils/codeowners.js";
+import { findContactPlaceholders, formatContactProblem, type ContactProblem } from "../utils/contacts.js";
 import { GITHUB_OWNER_RE } from "../utils/github.js";
 import {
   BADGES_END,
@@ -172,6 +173,16 @@ export type CodeownersRulesStatus =
     }
   | { status: "skipped"; reason: string };
 
+export type ReportContactsStatus =
+  | {
+      status: "checked";
+      /** The Code of Conduct and security policy that were read (repo-relative), in that order */
+      files: string[];
+      /** Placeholder contacts per file (these fail the check) */
+      problems: { file: string; problems: ContactProblem[] }[];
+    }
+  | { status: "skipped"; reason: string };
+
 export type ReadmeBadgesStatus =
   | {
       status: "checked";
@@ -235,6 +246,8 @@ export interface DoctorReport {
   workflowActions: WorkflowActionsStatus;
   /** Whether the CODEOWNERS rules check ran (skipped without a CODEOWNERS file) */
   codeownersRules: CodeownersRulesStatus;
+  /** Whether the reporting-contacts check ran (skipped without a Code of Conduct or security policy) */
+  reportContacts: ReportContactsStatus;
   /** Whether the README badge check ran (skipped without a root README.md) */
   readmeBadges: ReadmeBadgesStatus;
   /** Whether the managed-files check ran (skipped when no file carries the ossready marker) */
@@ -497,7 +510,8 @@ const CHECKS: CheckDef[] = [
  * Public, data-only view of the file checks that always run (without matcher functions).
  * The npm publish-readiness checks are listed separately in `PACKAGE_JSON_CHECKS`,
  * the GitHub Actions version check in `WORKFLOW_ACTIONS_CHECK`, the
- * CODEOWNERS rules check in `CODEOWNERS_RULES_CHECK`, the README
+ * CODEOWNERS rules check in `CODEOWNERS_RULES_CHECK`, the reporting-contacts
+ * check in `REPORT_CONTACTS_CHECK`, the README
  * badge check in `README_BADGES_CHECK`, and the managed-files check in
  * `MANAGED_FILES_CHECK`. Every check's id, label and level come from the
  * catalogue in src/checks.ts (`CHECK_CATALOG`).
@@ -552,6 +566,14 @@ export const CODEOWNERS_RULES_CHECK: DoctorCheck = {
   scaffoldPath: ".github/CODEOWNERS",
   hint: "Start each rule with a path pattern and give it owners GitHub accepts (`@user`, `@org/team` or an email), e.g. `* @octocat`; GitHub lists the lines it skipped on the file's page on github.com.",
   group: "codeowners-rules",
+};
+
+/** Recommended check that runs only when a Code of Conduct or security policy exists. */
+export const REPORT_CONTACTS_CHECK: DoctorCheck = {
+  ...catalogued("report-contacts"),
+  scaffoldPath: "CODE_OF_CONDUCT.md",
+  hint: "Replace each placeholder with an address or link a maintainer reads (`ossready doctor --fix --github-owner <you>` does this for the placeholders `ossready init` writes without an owner).",
+  group: "report-contacts",
 };
 
 /** Recommended check that runs only when a root `README.md` exists. */
@@ -1004,6 +1026,35 @@ export function codeownersRulesFindings(s: Extract<CodeownersRulesStatus, { stat
 }
 
 /**
+ * Read the Code of Conduct and security policy the file checks found and list
+ * every placeholder contact in them (reserved example domains, Contributor
+ * Covenant `[INSERT ...]` fill-ins, `github.com/OWNER/` links).
+ */
+export async function checkReportContacts(root: string, files: string[]): Promise<ReportContactsStatus> {
+  if (!files.length) return { status: "skipped", reason: "no Code of Conduct or security policy" };
+  const read: string[] = [];
+  const problems: { file: string; problems: ContactProblem[] }[] = [];
+  for (const file of files) {
+    let text: string;
+    try {
+      text = await readFile(join(root, file), "utf8");
+    } catch {
+      continue;
+    }
+    read.push(file);
+    const found = findContactPlaceholders(text);
+    if (found.length) problems.push({ file, problems: found });
+  }
+  if (!read.length) return { status: "skipped", reason: `${files.join(" and ")} could not be read` };
+  return { status: "checked", files: read, problems };
+}
+
+/** Each placeholder the reporting-contacts check found, without the hint. */
+export function reportContactsFindings(s: Extract<ReportContactsStatus, { status: "checked" }>): string[] {
+  return s.problems.flatMap((f) => f.problems.map((p) => `${f.file} ${formatContactProblem(p)}`));
+}
+
+/**
  * Compare README.md's badge block with what `ossready badges` would generate.
  * The owner comes from `githubOwner`, else package.json GitHub links, else the
  * repo's own origin remote: the same sources `doctor --fix` uses.
@@ -1277,6 +1328,21 @@ export async function runDoctor(directory: string, options: RunDoctorOptions = {
     });
   }
 
+  const contactFiles = ["code-of-conduct", "security"]
+    .map((id) => results.find((r) => r.id === id)?.foundAt)
+    .filter((f): f is string => Boolean(f));
+  let reportContacts = await checkReportContacts(root, contactFiles);
+  if (reportContacts.status === "checked") {
+    const ok = reportContacts.problems.length === 0;
+    results.push({
+      ...REPORT_CONTACTS_CHECK,
+      ok,
+      ...(ok
+        ? { foundAt: reportContacts.files.join(", ") }
+        : { detail: `${reportContactsFindings(reportContacts).join("; ")}. ${REPORT_CONTACTS_CHECK.hint}` }),
+    });
+  }
+
   let readmeBadges = await checkReadmeBadges(root, githubOwner);
   if (readmeBadges.status === "checked") {
     const ok = readmeBadges.state === "current";
@@ -1324,6 +1390,9 @@ export async function runDoctor(directory: string, options: RunDoctorOptions = {
   if (codeownersRules.status === "checked" && !filtered.some((r) => r.group === "codeowners-rules")) {
     codeownersRules = FILTERED_OUT;
   }
+  if (reportContacts.status === "checked" && !filtered.some((r) => r.group === "report-contacts")) {
+    reportContacts = FILTERED_OUT;
+  }
   if (readmeBadges.status === "checked" && !filtered.some((r) => r.group === "readme-badges")) {
     readmeBadges = FILTERED_OUT;
   }
@@ -1342,6 +1411,7 @@ export async function runDoctor(directory: string, options: RunDoctorOptions = {
     packageJson,
     workflowActions,
     codeownersRules,
+    reportContacts,
     readmeBadges,
     managedFiles,
     strict: strict.strict,
@@ -1483,6 +1553,23 @@ export function formatDoctorReport(report: DoctorReport): string {
     lines.push("");
   }
 
+  const rc = report.reportContacts;
+  if (rc?.status === "checked") {
+    lines.push(`  Reporting contacts (${rc.files.join(", ")}, recommended):`);
+    const findings = reportContactsFindings(rc);
+    if (!findings.length) {
+      lines.push(`    ✔ ${REPORT_CONTACTS_CHECK.label} (no placeholders)`);
+    } else {
+      lines.push(`    ⚠ ${REPORT_CONTACTS_CHECK.label} — ${findings.length} placeholder${findings.length === 1 ? "" : "s"}:`);
+      for (const f of findings) lines.push(`      ${f}`);
+      lines.push(`      ${REPORT_CONTACTS_CHECK.hint}`);
+    }
+    lines.push("");
+  } else if (rc?.status === "skipped") {
+    lines.push(`  Reporting contacts: skipped — ${rc.reason}`);
+    lines.push("");
+  }
+
   const rb = report.readmeBadges;
   if (rb?.status === "checked") {
     const r = report.results.find((x) => x.group === "readme-badges");
@@ -1561,7 +1648,7 @@ export function markdownCell(text: string): string {
 /** The conditional check groups, as the Markdown report names them when they are skipped. */
 const MARKDOWN_GROUPS: readonly [
   label: string,
-  key: "packageJson" | "workflowActions" | "codeownersRules" | "readmeBadges" | "managedFiles",
+  key: "packageJson" | "workflowActions" | "codeownersRules" | "reportContacts" | "readmeBadges" | "managedFiles",
 ][] = [
   ["npm publish readiness (`package.json`)", "packageJson"],
   [
@@ -1569,6 +1656,7 @@ const MARKDOWN_GROUPS: readonly [
     "workflowActions",
   ],
   ["CODEOWNERS rules (`codeowners-rules`)", "codeownersRules"],
+  ["Reporting contacts (`report-contacts`)", "reportContacts"],
   ["README badges (`readme-badges`)", "readmeBadges"],
   ["ossready-managed files (`managed-files`)", "managedFiles"],
 ];

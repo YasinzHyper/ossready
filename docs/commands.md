@@ -24,7 +24,7 @@ Options:
 - `--author <name>`: Copyright holder for LICENSE, CITATION.cff authors and package.json author
 - `--license <license>`: License: mit | apache-2.0 (default: mit)
 - `--package-manager <pm>`: Package manager: npm | pnpm | yarn | bun (default: npm)
-- `--coc-email <email>`: Code of Conduct contact email (default: conduct@example.com)
+- `--coc-email <email>`: Code of Conduct contact email (default: a link to the `--github-owner` profile, else conduct@example.com)
 - `--security-email <email>`: Private security contact email for SECURITY.md
 - `--github-owner <owner>`: GitHub username or org for README badges, URLs, CODEOWNERS, FUNDING.yml, CITATION.cff, SUPPORT.md, and SECURITY.md
 - `-y, --yes`: Skip interactive prompts and use defaults for omitted options
