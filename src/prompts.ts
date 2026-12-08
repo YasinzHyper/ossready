@@ -251,8 +251,9 @@ async function askUntilValid<T>(
   label: string,
   fallback: string | undefined,
   parse: (value: string) => T,
+  emptyHint = "optional, Enter to skip",
 ): Promise<T> {
-  const hint = fallback ? ` [${fallback}]` : " (optional, Enter to skip)";
+  const hint = fallback ? ` [${fallback}]` : ` (${emptyHint})`;
   for (;;) {
     const answer = (await reader.ask(`? ${label}${hint}: `)).trim();
     try {
@@ -368,13 +369,24 @@ export async function promptInitFlags(
       if (owner !== undefined) result.githubOwner = owner;
     }
     if (flags.cocEmail === undefined) {
-      result.cocEmail = await askUntilValid(
-        reader,
-        output,
-        "Code of Conduct contact email",
-        defaults.cocEmail,
-        (v) => assertValidEmail(v, "email"),
-      );
+      // With an owner, Enter links their GitHub profile (as `--yes` does) instead of a placeholder address.
+      const owner = result.githubOwner?.trim();
+      result.cocEmail = owner
+        ? await askUntilValid(
+            reader,
+            output,
+            "Code of Conduct contact email",
+            undefined,
+            (v) => (v ? assertValidEmail(v, "email") : ""),
+            `optional, Enter to link github.com/${owner}`,
+          )
+        : await askUntilValid(
+            reader,
+            output,
+            "Code of Conduct contact email",
+            defaults.cocEmail,
+            (v) => assertValidEmail(v, "email"),
+          );
     }
     if (flags.securityEmail === undefined) {
       const securityEmail = await askUntilValid(

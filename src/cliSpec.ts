@@ -33,14 +33,14 @@ export const COMMANDS: readonly CommandSpec[] = [
     description: "Scaffold a production-ready GitHub repo",
     // No cac defaults for --license / --package-manager / --coc-email: an omitted flag
     // must stay `undefined` so the interactive prompt knows to ask. initCommand applies
-    // the same defaults (mit / npm / conduct@example.com) when nothing is given.
+    // the same defaults (mit / npm / owner link or conduct@example.com) when nothing is given.
     options: [
       { flags: "--name <name>", description: "Project / package name" },
       { flags: "--description <text>", description: "Short project description" },
       { flags: "--author <name>", description: "Copyright holder for LICENSE, CITATION.cff authors and package.json author" },
       { flags: "--license <license>", description: "License: mit | apache-2.0 (default: mit)" },
       { flags: "--package-manager <pm>", description: "Package manager: npm | pnpm | yarn | bun (default: npm)" },
-      { flags: "--coc-email <email>", description: "Code of Conduct contact email (default: conduct@example.com)" },
+      { flags: "--coc-email <email>", description: "Code of Conduct contact email (default: a link to the --github-owner profile, else conduct@example.com)" },
       { flags: "--security-email <email>", description: "Private security contact email for SECURITY.md" },
       {
         flags: "--github-owner <owner>",

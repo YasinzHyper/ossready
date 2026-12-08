@@ -1,6 +1,9 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { codeownersText } from "../templates/github.js";
+import { codeOfConductContact } from "../templates/coc.js";
+import { securityReportingText } from "../templates/security.js";
+import { findContactPlaceholders, isReservedEmailDomain } from "../utils/contacts.js";
 import { buildScaffoldFiles, type ScaffoldFile } from "../templates/index.js";
 import type { ScaffoldOptions } from "../templates/types.js";
 import { assertValidEmail, normalizeOptionalEmail } from "../utils/email.js";
@@ -96,6 +99,12 @@ export interface FixPlan {
    * text and gets the rule appended.
    */
   codeowners?: { path: string; owner: string };
+  /**
+   * Code of Conduct / security policy whose ossready placeholder contacts get
+   * replaced (the `conduct@example.com` contact, and SECURITY.md's no-owner
+   * `OWNER` reporting block), with what replaces them.
+   */
+  reportContacts?: { path: string; contact: string }[];
   /** Options inferred from the repo and flags */
   options: ScaffoldOptions;
 }
@@ -305,7 +314,14 @@ export async function planPackageJsonLinks(
 export async function planFix(
   report: DoctorReport,
   flags: FixFlags = {},
-): Promise<FixPlan & { files: ScaffoldFile[]; packageJsonContent?: string; codeownersContent?: string }> {
+): Promise<
+  FixPlan & {
+    files: ScaffoldFile[];
+    packageJsonContent?: string;
+    codeownersContent?: string;
+    reportContactsContent?: Map<string, string>;
+  }
+> {
   const root = report.directory;
   const { options, licenseKnown } = await inferScaffoldOptions(root, flags);
   const templates = new Map(buildScaffoldFiles(options).map((f) => [f.path, f]));
@@ -319,6 +335,8 @@ export async function planFix(
   let readmeBadges: FixPlan["readmeBadges"];
   let codeowners: FixPlan["codeowners"];
   let codeownersContent: string | undefined;
+  const reportContacts: NonNullable<FixPlan["reportContacts"]> = [];
+  const reportContactsContent = new Map<string, string>();
 
   for (const result of report.results) {
     if (result.ok) continue;
@@ -403,6 +421,34 @@ export async function planFix(
       skipped.push({ id: result.id, reason });
       continue;
     }
+    if (result.id === "report-contacts") {
+      const rc = report.reportContacts?.status === "checked" ? report.reportContacts : undefined;
+      const left: string[] = [];
+      for (const { file } of rc?.problems ?? []) {
+        let current: string;
+        try {
+          current = await readFile(resolve(root, file), "utf8");
+        } catch {
+          left.push(file);
+          continue;
+        }
+        const fixed = replaceReportContacts(current, file, options);
+        if (fixed) {
+          reportContactsContent.set(file, fixed.content);
+          reportContacts.push({ path: file, contact: fixed.contact });
+        }
+        if (!fixed?.complete) left.push(file);
+      }
+      if (left.length) {
+        skipped.push({
+          id: result.id,
+          reason: options.githubOwner
+            ? `edit ${left.join(" and ")} by hand: ${result.detail ?? result.hint}`
+            : `could not infer the GitHub owner — pass --github-owner <you> (and --coc-email / --security-email) to replace the placeholder contacts in ${left.join(" and ")}`,
+        });
+      }
+      continue;
+    }
     if (result.group === "workflow-actions") {
       // Report-only: rewriting someone's workflows is not a safe automatic edit.
       const count = report.workflowActions?.status === "checked" ? report.workflowActions.outdated.length : 0;
@@ -468,11 +514,63 @@ export async function planFix(
     ...(packageJson ? { packageJson } : {}),
     ...(readmeBadges ? { readmeBadges } : {}),
     ...(codeowners ? { codeowners } : {}),
+    ...(reportContacts.length ? { reportContacts } : {}),
     options,
     files,
     ...(packageJsonContent ? { packageJsonContent } : {}),
     ...(codeownersContent !== undefined ? { codeownersContent } : {}),
+    ...(reportContactsContent.size ? { reportContactsContent } : {}),
   };
+}
+
+/** `conduct@example.com` as written in ossready's Code of Conduct: "responsible for enforcement at **…**". */
+const COC_EMAIL_CONTACT_RE = / at \*\*([^\s*@]+@([^\s*]+))\*\*/g;
+/** The email in SECURITY.md's no-owner block: "send details to `…`". */
+const SECURITY_EMAIL_RE = /send details to `([^`\s]+@[^`\s]+)`/;
+
+/**
+ * Swap the placeholder contacts ossready itself writes for real ones: the
+ * reserved-domain email in a Code of Conduct ("enforcement at **conduct@example.com**")
+ * for `--coc-email` or the owner's profile link, and SECURITY.md's no-owner
+ * reporting block (the `OWNER` advisory link, plus `security@example.com`
+ * without an email) for the owner's block. `complete` is false when other
+ * placeholders remain for the maintainer. Undefined when nothing was replaced.
+ */
+export function replaceReportContacts(
+  text: string,
+  file: string,
+  options: ScaffoldOptions,
+): { content: string; contact: string; complete: boolean } | undefined {
+  const owner = options.githubOwner;
+  const isSecurity = /(^|\/)security(\.[a-z]+)?$/i.test(file);
+  let content = text;
+  let contact = "";
+  if (isSecurity) {
+    if (!owner) return undefined;
+    const existing = SECURITY_EMAIL_RE.exec(text)?.[1];
+    const email =
+      options.securityEmail ??
+      (existing && !isReservedEmailDomain(existing.split("@")[1] ?? "") ? existing : undefined);
+    const placeholders = [
+      securityReportingText({ name: options.name }),
+      ...(existing ? [securityReportingText({ name: options.name, securityEmail: existing })] : []),
+    ];
+    const block = placeholders.find((b) => text.includes(b));
+    if (!block) return undefined;
+    content = text.replace(block, () => securityReportingText({ name: options.name, githubOwner: owner, securityEmail: email }));
+    contact = email
+      ? `GitHub Security Advisories for ${owner} and ${email}`
+      : `GitHub Security Advisories for ${owner}`;
+  } else {
+    const replacement = codeOfConductContact({ cocEmail: options.cocEmail, githubOwner: owner });
+    if (!replacement) return undefined;
+    content = text.replace(COC_EMAIL_CONTACT_RE, (whole, _email: string, domain: string) =>
+      isReservedEmailDomain(domain) ? replacement : whole,
+    );
+    if (content === text) return undefined;
+    contact = options.cocEmail || `@${owner}`;
+  }
+  return { content, contact, complete: findContactPlaceholders(content).length === 0 };
 }
 
 /**
@@ -483,7 +581,10 @@ export async function planFix(
  * updated separately by `doctorCommand`, through `ossready sync`.)
  */
 export async function applyFix(report: DoctorReport, flags: FixFlags = {}): Promise<FixPlan> {
-  const { files, packageJsonContent, codeownersContent, ...plan } = await planFix(report, flags);
+  const { files, packageJsonContent, codeownersContent, reportContactsContent, ...plan } = await planFix(
+    report,
+    flags,
+  );
   if (!flags.dryRun) {
     for (const file of files) {
       await writeFileSafe(resolve(report.directory, file.path), file.content, false);
@@ -493,6 +594,9 @@ export async function applyFix(report: DoctorReport, flags: FixFlags = {}): Prom
     }
     if (plan.codeowners && codeownersContent !== undefined) {
       await writeFile(resolve(report.directory, plan.codeowners.path), codeownersContent, "utf8");
+    }
+    for (const [path, content] of reportContactsContent ?? []) {
+      await writeFile(resolve(report.directory, path), content, "utf8");
     }
     if (plan.readmeBadges) {
       const path = resolve(report.directory, "README.md");
@@ -529,7 +633,7 @@ export function formatFixPlan(plan: FixPlan, dryRun: boolean): string {
   if (plan.create.length) {
     lines.push(`  ${dryRun ? "Would create" : "Created"} (${plan.create.length}):`);
     for (const p of plan.create) lines.push(`    + ${p}`);
-  } else if (!plan.packageJson && !plan.readmeBadges && !plan.codeowners && !managedUpdates.length) {
+  } else if (!plan.packageJson && !plan.readmeBadges && !plan.codeowners && !plan.reportContacts && !managedUpdates.length) {
     lines.push("  Nothing to create.");
   }
   if (plan.packageJson) {
@@ -540,6 +644,11 @@ export function formatFixPlan(plan: FixPlan, dryRun: boolean): string {
   if (plan.codeowners) {
     lines.push(
       `  ${dryRun ? "Would add" : "Added"} \`* @${plan.codeowners.owner}\` to ${plan.codeowners.path} (it had no rules)`,
+    );
+  }
+  for (const rc of plan.reportContacts ?? []) {
+    lines.push(
+      `  ${dryRun ? "Would replace" : "Replaced"} the placeholder contact in ${rc.path} with ${rc.contact}`,
     );
   }
   if (plan.readmeBadges) {

@@ -1,17 +1,24 @@
 import type { ScaffoldOptions } from "./types.js";
 
-export function codeOfConductText(
-  opts: Pick<ScaffoldOptions, "name" | "cocEmail"> & { githubOwner?: string },
-): string {
-  const { name } = opts;
+/**
+ * The reporting contact after "responsible for enforcement": the email, else
+ * the maintainer's GitHub profile (instead of a placeholder), else nothing.
+ */
+export function codeOfConductContact(opts: { cocEmail: string; githubOwner?: string }): string {
   const email = opts.cocEmail.trim();
   const owner = opts.githubOwner?.trim();
-  // Without an email, point reporters at the maintainer's GitHub profile instead of a placeholder.
-  const contact = email
+  return email
     ? ` at **${email}**`
     : owner
       ? ` (currently [@${owner}](https://github.com/${owner}))`
       : "";
+}
+
+export function codeOfConductText(
+  opts: Pick<ScaffoldOptions, "name" | "cocEmail"> & { githubOwner?: string },
+): string {
+  const { name } = opts;
+  const contact = codeOfConductContact(opts);
   return `# Contributor Covenant Code of Conduct
 
 ## Our Pledge

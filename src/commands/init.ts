@@ -142,10 +142,15 @@ export async function initCommand(
     copyrightHolder = author;
   }
 
-  const cocEmail = assertValidEmail(
-    flags.cocEmail?.trim() || DEFAULT_COC_EMAIL,
-    "--coc-email",
-  );
+  // Without --coc-email, the Code of Conduct links the owner's GitHub profile
+  // (like `doctor --fix`); only an owner-less scaffold keeps the placeholder
+  // address, which `ossready doctor` flags (report-contacts) until it is replaced.
+  const cocEmailFlag = flags.cocEmail?.trim();
+  const cocEmail = cocEmailFlag
+    ? assertValidEmail(cocEmailFlag, "--coc-email")
+    : githubOwner
+      ? ""
+      : DEFAULT_COC_EMAIL;
   const securityEmail = normalizeOptionalEmail(flags.securityEmail, "--security-email");
 
   const opts: ScaffoldOptions = {
@@ -168,9 +173,11 @@ export async function initCommand(
     : `
 No GitHub owner was given or found (--github-owner, the origin git remote, or
 \`git config github.user\`), so package.json has no "repository", "bugs" or
-"homepage" links yet and \`ossready doctor --strict\` flags pkg-links. README.md
-has the npm and license badges, without CI, CodeQL or Scorecard.
-Add the links and the remaining badges later, from the project folder, with:
+"homepage" links yet, .github/CODEOWNERS has no rule, and CODE_OF_CONDUCT.md and
+SECURITY.md point reporters at placeholder contacts (\`ossready doctor --strict\`
+flags pkg-links, codeowners-rules and report-contacts). README.md has the npm and
+license badges, without CI, CodeQL or Scorecard.
+Fill all of these in later, from the project folder, with:
   ${ADD_LINKS_COMMAND}
 `;
 

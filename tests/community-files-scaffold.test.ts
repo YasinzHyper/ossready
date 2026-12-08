@@ -54,12 +54,23 @@ describe("CODE_OF_CONDUCT.md enforcement contact", () => {
     expect(md).toContain("responsible for enforcement.\n");
   });
 
-  it("init still defaults to the conduct@example.com placeholder", async () => {
+  it("init links the GitHub owner's profile when --coc-email is omitted", async () => {
     const dir = await mkdtemp(join(tmpdir(), "ossready-coc-"));
     vi.spyOn(console, "log").mockImplementation(() => {});
     await initCommand(dir, { name: "coc-app", githubOwner: "YasinzHyper" });
     const md = await readFile(join(dir, "CODE_OF_CONDUCT.md"), "utf8");
-    expect(md).toContain("**conduct@example.com**");
+    expect(md).toContain(
+      "responsible for enforcement (currently [@YasinzHyper](https://github.com/YasinzHyper)).",
+    );
+    expect(md).not.toContain("example.com");
+  });
+
+  it("init keeps the conduct@example.com placeholder only without an owner", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "ossready-coc-"));
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    await initCommand(dir, { name: "coc-app" });
+    const md = await readFile(join(dir, "CODE_OF_CONDUCT.md"), "utf8");
+    expect(md).toContain("responsible for enforcement at **conduct@example.com**.");
   });
 });
 

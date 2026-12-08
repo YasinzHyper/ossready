@@ -52,7 +52,7 @@ describe("ossready dogfoods its own scaffold", () => {
     expect(report.passed).toBe(report.total);
   });
 
-  it("runs the package.json, workflow-actions, workflow-permissions, workflow-injection, workflow-untrusted-checkout, dependabot-actions, codeowners-rules, readme-badges, and managed-files checks on itself (40/40)", async () => {
+  it("runs the package.json, workflow-actions, workflow-permissions, workflow-injection, workflow-untrusted-checkout, dependabot-actions, codeowners-rules, report-contacts, readme-badges, and managed-files checks on itself (41/41)", async () => {
     const report = await runDoctor(repoRoot);
     expect(report.packageJson).toEqual({ status: "checked" });
     expect(report.results.filter((r) => r.group === "package-json").map((r) => r.id)).toEqual(
@@ -79,6 +79,14 @@ describe("ossready dogfoods its own scaffold", () => {
     expect(report.results.filter((r) => r.group === "codeowners-rules").map((r) => r.id)).toEqual([
       "codeowners-rules",
     ]);
+    expect(report.reportContacts).toEqual({
+      status: "checked",
+      files: ["CODE_OF_CONDUCT.md", "SECURITY.md"],
+      problems: [],
+    });
+    expect(report.results.filter((r) => r.group === "report-contacts").map((r) => r.id)).toEqual([
+      "report-contacts",
+    ]);
     expect(report.readmeBadges).toMatchObject({ status: "checked", state: "current", owner: "YasinzHyper" });
     expect(report.results.filter((r) => r.group === "readme-badges").map((r) => r.id)).toEqual([
       "readme-badges",
@@ -87,8 +95,8 @@ describe("ossready dogfoods its own scaffold", () => {
     expect(report.results.filter((r) => r.group === "managed-files").map((r) => r.id)).toEqual([
       "managed-files",
     ]);
-    expect(report.total).toBe(DOCTOR_CHECKS.length + PACKAGE_JSON_CHECKS.length + 8);
-    expect(report.total).toBe(40);
+    expect(report.total).toBe(DOCTOR_CHECKS.length + PACKAGE_JSON_CHECKS.length + 9);
+    expect(report.total).toBe(41);
   });
 
   it("passes `ossready sync` (a dry run with nothing pending)", async () => {

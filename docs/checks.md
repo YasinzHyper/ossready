@@ -2,7 +2,7 @@
 
 # `ossready doctor` checks
 
-`ossready doctor` runs 40 checks, 8 required and 32 recommended. 19 of them always run. The other 21 run only when they apply: 13 `package.json` checks for npm publish readiness, `workflow-actions`, `workflow-permissions`, `workflow-injection`, `workflow-untrusted-checkout`, `dependabot-actions`, `codeowners-rules`, `readme-badges` and `managed-files`.
+`ossready doctor` runs 41 checks, 8 required and 33 recommended. 19 of them always run. The other 22 run only when they apply: 13 `package.json` checks for npm publish readiness, `workflow-actions`, `workflow-permissions`, `workflow-injection`, `workflow-untrusted-checkout`, `dependabot-actions`, `codeowners-rules`, `report-contacts`, `readme-badges` and `managed-files`.
 
 Required checks make `ossready doctor` exit with code 1 when they fail. Recommended checks are warnings that fail the run only with `--strict`. The Fix column says whether `ossready doctor --fix` can fix a failing check: yes, partial (only in some cases, see the check) or no (report only).
 
@@ -48,6 +48,7 @@ Print this catalogue in a terminal with `ossready doctor --list`, or as JSON wit
 | `workflow-untrusted-checkout` | Untrusted checkout in privileged workflows | recommended | no      |
 | `dependabot-actions`          | Dependabot updates for GitHub Actions      | recommended | no      |
 | `codeowners-rules`            | CODEOWNERS rules GitHub can apply          | recommended | partial |
+| `report-contacts`             | Real reporting contacts                    | recommended | partial |
 | `readme-badges`               | README badges                              | recommended | partial |
 | `managed-files`               | ossready-managed files up to date          | recommended | yes     |
 
@@ -356,6 +357,14 @@ CODEOWNERS rules GitHub can apply (recommended). The CODEOWNERS file assigns rev
 - Looks at: the CODEOWNERS file GitHub uses (`.github/`, then the repo root, then `docs/`): lines with no path pattern, malformed or placeholder owners (`@YOUR_GITHUB_USERNAME`), `!` / `[ ]` / `\#` patterns CODEOWNERS does not support, no rule with an owner, and other CODEOWNERS files GitHub ignores
 - Runs: only when a CODEOWNERS file exists in the repo root, `.github/` or `docs/` (without one the `codeowners` check fails instead)
 - Fix: partial. Adds a catch-all `* @owner` rule to a CODEOWNERS file with no rules (such as the one `ossready init` writes without `--github-owner`) when the GitHub owner is known; other problems are left for you to fix.
+
+### `report-contacts`
+
+Real reporting contacts (recommended). The Code of Conduct and security policy tell people where to report with a real contact, not a template placeholder, so harassment and vulnerability reports reach a maintainer.
+
+- Looks at: the Code of Conduct and security policy the `code-of-conduct` and `security` checks found: email addresses on reserved domains that never receive mail (`example.com`, `example.org`, `example.net`, `*.example`, `*.invalid`, `*.test`, `localhost`), Contributor Covenant fill-ins (`[INSERT CONTACT METHOD]`), and GitHub links to placeholder owners (`github.com/OWNER/…`); text inside `<!-- -->` comments is ignored
+- Runs: only when a Code of Conduct or security policy exists (without one the `code-of-conduct` or `security` check fails instead)
+- Fix: partial. When the GitHub owner is known (or `--coc-email` / `--security-email` is given), replaces the placeholders `ossready init` writes without `--github-owner`: the `conduct@example.com` contact in the Code of Conduct and the `OWNER` advisory link and `security@example.com` in the security policy; other placeholders are left for you to fix.
 
 ### `readme-badges`
 

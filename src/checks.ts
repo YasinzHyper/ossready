@@ -18,6 +18,7 @@ export type CheckGroup =
   | "package-json"
   | "workflow-actions"
   | "codeowners-rules"
+  | "report-contacts"
   | "readme-badges"
   | "managed-files";
 
@@ -454,6 +455,20 @@ export const CHECK_CATALOG: readonly CheckInfo[] = [
       "the CODEOWNERS file GitHub uses (`.github/`, then the repo root, then `docs/`): lines with no path pattern, malformed or placeholder owners (`@YOUR_GITHUB_USERNAME`), `!` / `[ ]` / `\\#` patterns CODEOWNERS does not support, no rule with an owner, and other CODEOWNERS files GitHub ignores",
     group: "codeowners-rules",
     runsWhen: "only when a CODEOWNERS file exists in the repo root, `.github/` or `docs/` (without one the `codeowners` check fails instead)",
+  },
+  {
+    id: "report-contacts",
+    title: "Real reporting contacts",
+    level: "recommended",
+    description:
+      "The Code of Conduct and security policy tell people where to report with a real contact, not a template placeholder, so harassment and vulnerability reports reach a maintainer.",
+    fixable: "partial",
+    fix: "When the GitHub owner is known (or `--coc-email` / `--security-email` is given), replaces the placeholders `ossready init` writes without `--github-owner`: the `conduct@example.com` contact in the Code of Conduct and the `OWNER` advisory link and `security@example.com` in the security policy; other placeholders are left for you to fix.",
+    looksAt:
+      "the Code of Conduct and security policy the `code-of-conduct` and `security` checks found: email addresses on reserved domains that never receive mail (`example.com`, `example.org`, `example.net`, `*.example`, `*.invalid`, `*.test`, `localhost`), Contributor Covenant fill-ins (`[INSERT CONTACT METHOD]`), and GitHub links to placeholder owners (`github.com/OWNER/…`); text inside `<!-- -->` comments is ignored",
+    group: "report-contacts",
+    runsWhen:
+      "only when a Code of Conduct or security policy exists (without one the `code-of-conduct` or `security` check fails instead)",
   },
   {
     id: "readme-badges",

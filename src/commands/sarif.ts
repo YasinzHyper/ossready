@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { CHECK_CATALOG, plainText, type DoctorLevel } from "../checks.js";
 import type { DoctorReport, DoctorResult } from "./doctor.js";
 import { formatCodeownersProblem } from "../utils/codeowners.js";
+import { formatContactProblem } from "../utils/contacts.js";
 
 /**
  * SARIF 2.1.0 output for `ossready doctor --sarif`, so missing OSS-readiness
@@ -202,6 +203,17 @@ export function findingsFor(result: DoctorResult, report: DoctorReport): Finding
         key: `shadowed:${other}`,
       });
     }
+    if (out.length) return out;
+  }
+  if (result.id === "report-contacts" && report.reportContacts?.status === "checked") {
+    const out: Finding[] = report.reportContacts.problems.flatMap((f) =>
+      f.problems.map((p) => ({
+        message: `${plainText(formatContactProblem(p))}. ${plainText(result.hint)}`,
+        path: f.file,
+        line: p.line,
+        key: `${p.kind}:${p.line}:${p.value}`,
+      })),
+    );
     if (out.length) return out;
   }
   if (result.group === "managed-files" && report.managedFiles.status === "checked") {
