@@ -82,6 +82,61 @@ describe("detectBadges", () => {
     );
   });
 
+  it("shows the licence in a SEE LICENSE IN file, never the raw field", async () => {
+    await put("package.json", JSON.stringify({ name: "demo", private: true, license: "SEE LICENSE IN docs/TERMS.txt" }));
+    await put("docs/TERMS.txt", "MIT License\n\nPermission is hereby granted, free of charge, to any person\n");
+    let r = await detectBadges(dir, { ...opts, githubOwner: "octo" });
+    expect(r.badges.map((b) => b.markdown)).toEqual([
+      "[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](docs/TERMS.txt)",
+    ]);
+
+    // A custom licence text gets no badge rather than "License: SEE LICENSE IN ...".
+    await put("docs/TERMS.txt", "Copyright Acme. All rights reserved. Internal use only.\n");
+    r = await detectBadges(dir, { ...opts, githubOwner: "octo" });
+    expect(r.badges).toEqual([]);
+
+    // Missing files and paths outside the repo are ignored too.
+    await put("package.json", JSON.stringify({ name: "demo", private: true, license: "SEE LICENCE IN ../LICENSE" }));
+    await put("LICENSE", "MIT License\n");
+    r = await detectBadges(dir, { ...opts, githubOwner: "octo" });
+    expect(r.badges).toEqual([]);
+  });
+
+  it("renders SPDX expressions without parentheses and links them to a licence file or the SPDX list", async () => {
+    await put("package.json", JSON.stringify({ name: "demo", private: true, license: "(MIT OR Apache-2.0)" }));
+    let r = await detectBadges(dir, { ...opts, githubOwner: "octo" });
+    expect(r.badges.map((b) => b.markdown)).toEqual([
+      "[![License: MIT OR Apache-2.0](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-yellow.svg)](https://spdx.org/licenses/)",
+    ]);
+    await put("LICENSE", "Dual licensed under MIT or Apache-2.0\n");
+    r = await detectBadges(dir, { ...opts, githubOwner: "octo" });
+    expect(r.badges[0].link).toBe("LICENSE");
+
+    await put("package.json", JSON.stringify({ name: "demo", private: true, license: "BSD-3-Clause" }));
+    await rm(join(dir, "LICENSE"));
+    r = await detectBadges(dir, { ...opts, githubOwner: "octo" });
+    expect(r.badges[0].link).toBe("https://spdx.org/licenses/BSD-3-Clause.html");
+  });
+
+  it("finds LICENCE / COPYING licence files in any case, like the license check", async () => {
+    await put("COPYING", "MIT License\n");
+    let r = await detectBadges(dir, { ...opts, githubOwner: "octo" });
+    expect(r.badges.map((b) => b.markdown)).toEqual([
+      "[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](COPYING)",
+    ]);
+    await put("license.md", "                                 Apache License\n                           Version 2.0, January 2004\n");
+    r = await detectBadges(dir, { ...opts, githubOwner: "octo" });
+    expect(r.badges.map((b) => b.markdown)).toEqual([
+      "[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-yellow.svg)](license.md)",
+    ]);
+    await put("package.json", JSON.stringify({ name: "demo", private: true, license: "MIT" }));
+    await rm(join(dir, "license.md"));
+    await rm(join(dir, "COPYING"));
+    await put("LICENCE", "MIT License\n");
+    r = await detectBadges(dir, { ...opts, githubOwner: "octo" });
+    expect(r.badges[0].link).toBe("LICENCE");
+  });
+
   it("keeps scoped npm names and strips the scope for the repo name", async () => {
     await put("package.json", JSON.stringify({ name: "@acme/kit" }));
     const r = await detectBadges(dir, { ...opts, githubOwner: "acme" });

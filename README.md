@@ -564,7 +564,7 @@ ossready runs `ossready sync .` on itself in CI and has nothing pending: its `co
 |-------|------------|--------|
 | CI | `.github/workflows/ci.yml` exists | GitHub's native workflow badge |
 | npm version, npm downloads | `package.json` has a `name` and isn't `"private": true` | shields.io |
-| License | `package.json` `license`, or a recognisable LICENSE file (MIT, Apache-2.0, ISC, BSD, GPL, MPL-2.0, …) | shields.io |
+| License | `package.json` `license` (an SPDX id or expression such as `MIT OR Apache-2.0`), or a recognisable `LICENSE` / `LICENCE` / `COPYING` file (MIT, Apache-2.0, ISC, BSD, GPL, MPL-2.0, …); for `"SEE LICENSE IN <file>"` the licence recognised in that file, and no badge when it is a custom text. Links to the licence file | shields.io |
 | OpenSSF Scorecard | `.github/workflows/scorecard.yml` exists | shields.io |
 | CodeQL | `.github/workflows/codeql.yml` exists | GitHub's native workflow badge |
 

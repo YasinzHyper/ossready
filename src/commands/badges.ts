@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
-import { basename, join, resolve } from "node:path";
+import { readdir, readFile, writeFile } from "node:fs/promises";
+import { basename, isAbsolute, join, normalize, resolve } from "node:path";
 import {
   GITHUB_OWNER_RE,
   githubOwnerFromUrl,
@@ -95,24 +95,71 @@ export function shieldsEscape(text: string): string {
   return encodeURIComponent(text.replace(/-/g, "--").replace(/_/g, "__")).replace(/%2D%2D/g, "--");
 }
 
-async function detectLicense(root: string, pkg: PackageJsonLike | undefined): Promise<string | undefined> {
-  if (typeof pkg?.license === "string" && pkg.license.trim() && pkg.license !== "UNLICENSED") {
-    return pkg.license.trim();
+/**
+ * Licence file names, in preference order: the same set the `license` doctor
+ * check accepts, matched case-insensitively.
+ */
+const LICENSE_FILES = ["LICENSE", "LICENSE.md", "LICENSE.txt", "LICENCE", "LICENCE.md", "COPYING"];
+
+/** Licence files in `root` (actual on-disk names), in `LICENSE_FILES` order. */
+async function licenseFiles(root: string): Promise<string[]> {
+  let entries: string[];
+  try {
+    entries = await readdir(root);
+  } catch {
+    return [];
   }
-  for (const name of ["LICENSE", "LICENSE.md", "LICENSE.txt"]) {
-    try {
-      const text = await readFile(join(root, name), "utf8");
-      const spdx = detectLicenseSpdx(text);
-      if (spdx) return spdx;
-    } catch {
-      // try the next name
-    }
+  const found: string[] = [];
+  for (const wanted of LICENSE_FILES) {
+    const hit = entries.find((e) => e.toLowerCase() === wanted.toLowerCase());
+    if (hit && !found.includes(hit)) found.push(hit);
   }
-  return undefined;
+  return found;
 }
 
-function licenseFileName(root: string): string | undefined {
-  return ["LICENSE", "LICENSE.md", "LICENSE.txt"].find((n) => existsSync(join(root, n)));
+async function licenseTextSpdx(root: string, file: string): Promise<string | undefined> {
+  try {
+    return detectLicenseSpdx(await readFile(join(root, file), "utf8"));
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The licence badge facts for `root`: the SPDX id (or expression) to show and
+ * the file the badge links to.
+ *
+ * - `license: "SEE LICENSE IN <file>"` is npm's form for a custom licence: the
+ *   badge shows the licence recognised in that file and links to it, and is
+ *   left out when the text isn't a known licence (never "License: SEE LICENSE IN ...").
+ * - Any other `license` (an SPDX id or expression) is shown as written.
+ * - Without one (or with `UNLICENSED`), the licence is recognised from the
+ *   LICENSE / LICENCE / COPYING file.
+ */
+async function detectLicense(
+  root: string,
+  pkg: PackageJsonLike | undefined,
+): Promise<{ license?: string; licenseFile?: string }> {
+  const declared = typeof pkg?.license === "string" ? pkg.license.trim() : "";
+  const seeFile = /^SEE LICEN[CS]E IN\s+(.+)$/i.exec(declared)?.[1]?.trim();
+  if (seeFile) {
+    const file = normalize(seeFile).replace(/\\/g, "/").replace(/^\.\//, "");
+    if (isAbsolute(file) || file === ".." || file.startsWith("../")) return {};
+    const license = await licenseTextSpdx(root, file);
+    return license ? { license, licenseFile: file } : {};
+  }
+  const files = await licenseFiles(root);
+  if (declared && declared !== "UNLICENSED") return { license: declared, licenseFile: files[0] };
+  for (const file of files) {
+    const license = await licenseTextSpdx(root, file);
+    if (license) return { license, licenseFile: file };
+  }
+  return {};
+}
+
+/** Whether a package.json `license` is an SPDX expression (`MIT OR Apache-2.0`) rather than one id. */
+function isLicenseExpression(license: string): boolean {
+  return /\s(OR|AND|WITH)\s|[()]/i.test(license);
 }
 
 function badge(id: BadgeId, label: string, image: string, link: string): Badge {
@@ -153,9 +200,17 @@ export function buildBadges(facts: BadgeFacts): { badges: Badge[]; needsOwner: B
     badges.push(badge("npm-downloads", "npm downloads", `https://img.shields.io/npm/dm/${npmName}.svg`, link));
   }
   if (license) {
-    const link = licenseFile ?? `https://spdx.org/licenses/${encodeURIComponent(license)}.html`;
+    // `(MIT OR Apache-2.0)` reads as `MIT OR Apache-2.0` on the badge. An
+    // expression has no single SPDX page, so without a licence file it links
+    // to the SPDX licence list.
+    const text = license.replace(/^\((.*)\)$/, "$1").trim();
+    const link =
+      licenseFile ??
+      (isLicenseExpression(text)
+        ? "https://spdx.org/licenses/"
+        : `https://spdx.org/licenses/${encodeURIComponent(text)}.html`);
     badges.push(
-      badge("license", `License: ${license}`, `https://img.shields.io/badge/License-${shieldsEscape(license)}-yellow.svg`, link),
+      badge("license", `License: ${text}`, `https://img.shields.io/badge/License-${shieldsEscape(text)}-yellow.svg`, link),
     );
   }
   if (workflows.scorecard) {
@@ -244,8 +299,7 @@ export async function detectBadges(dir: string, options: BadgesOptions = {}): Pr
     owner,
     repo,
     npmName,
-    license: await detectLicense(root, pkg),
-    licenseFile: licenseFileName(root),
+    ...(await detectLicense(root, pkg)),
     workflows: {
       ci: existsSync(join(workflows, "ci.yml")),
       scorecard: existsSync(join(workflows, "scorecard.yml")),
