@@ -8,6 +8,7 @@ import { inferScaffoldOptions } from "../src/commands/fix.js";
 import { initCommand } from "../src/commands/init.js";
 import { codeOfConductText, securityMdText } from "../src/templates/index.js";
 import { codeownersText } from "../src/templates/github.js";
+import { fundingYmlText } from "../src/templates/funding.js";
 import { inferPromptDefaults } from "../src/prompts.js";
 import { ADD_LINKS_COMMAND, inferGithubOwnerFromGit } from "../src/utils/github.js";
 
@@ -83,12 +84,14 @@ describe("ossready init without a GitHub owner", () => {
     expect(readme).not.toContain("actions/workflows/ci.yml");
     expect(readme).not.toContain("OWNER");
 
-    // Only pkg-links, the placeholder CODEOWNERS and the placeholder reporting
-    // contacts fail, and pkg-links names the exact command to run.
+    // Only pkg-links, the placeholder CODEOWNERS, the all-comment FUNDING.yml
+    // and the placeholder reporting contacts fail, and pkg-links names the
+    // exact command to run.
     const before = await runDoctor(dir);
     expect(before.results.filter((r) => !r.ok).map((r) => r.id)).toEqual([
       "pkg-links",
       "codeowners-rules",
+      "funding-links",
       "report-contacts",
     ]);
     const contacts = before.results.find((r) => r.id === "report-contacts")?.detail ?? "";
@@ -97,6 +100,9 @@ describe("ossready init without a GitHub owner", () => {
     expect(contacts).toContain("SECURITY.md line 21: security@example.com is a placeholder address");
     expect(before.results.find((r) => r.id === "codeowners-rules")?.detail).toContain(
       ".github/CODEOWNERS has no rules (only comments or blank lines), so GitHub requests no reviews",
+    );
+    expect(before.results.find((r) => r.id === "funding-links")?.detail).toContain(
+      ".github/FUNDING.yml lists no funding platform with a value, so GitHub shows no Sponsor button",
     );
     expect(before.results.find((r) => r.id === "readme-badges")?.ok).toBe(true);
     const links = before.results.find((r) => r.id === "pkg-links");
@@ -108,6 +114,9 @@ describe("ossready init without a GitHub owner", () => {
     expect(plain.join("\n")).toContain(`pkg-links: could not infer the GitHub owner — run \`${ADD_LINKS_COMMAND}\``);
     expect(plain.join("\n")).toContain(
       "codeowners-rules: could not infer the GitHub owner — pass --github-owner <you> to add `* @<you>` to .github/CODEOWNERS",
+    );
+    expect(plain.join("\n")).toContain(
+      "funding-links: could not infer the GitHub owner — pass --github-owner <you> to add `github: [<you>]` to .github/FUNDING.yml",
     );
     expect(plain.join("\n")).toContain(
       "report-contacts: could not infer the GitHub owner — pass --github-owner <you> (and --coc-email / --security-email) to replace the placeholder contacts in CODE_OF_CONDUCT.md and SECURITY.md",
@@ -124,6 +133,8 @@ describe("ossready init without a GitHub owner", () => {
     expect(fixOut).toContain("README.md badge block updated");
     expect(fixOut).toContain("Added `* @example` to .github/CODEOWNERS (it had no rules)");
     expect(await readFile(join(dir, ".github/CODEOWNERS"), "utf8")).toBe(codeownersText({ githubOwner: "example" }));
+    expect(fixOut).toContain("Added `github: [example]` to .github/FUNDING.yml (it listed no platforms)");
+    expect(await readFile(join(dir, ".github/FUNDING.yml"), "utf8")).toBe(fundingYmlText({ githubOwner: "example" }));
     expect(fixOut).toContain("Replaced the placeholder contact in CODE_OF_CONDUCT.md with @example");
     expect(fixOut).toContain(
       "Replaced the placeholder contact in SECURITY.md with GitHub Security Advisories for example",

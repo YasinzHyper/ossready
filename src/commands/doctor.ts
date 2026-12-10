@@ -20,6 +20,7 @@ import {
   type CodeownersProblem,
 } from "../utils/codeowners.js";
 import { findContactPlaceholders, formatContactProblem, type ContactProblem } from "../utils/contacts.js";
+import { analyzeFunding, formatFundingProblem, type FundingProblem } from "../utils/funding.js";
 import { GITHUB_OWNER_RE } from "../utils/github.js";
 import {
   BADGES_END,
@@ -173,6 +174,20 @@ export type CodeownersRulesStatus =
     }
   | { status: "skipped"; reason: string };
 
+export type FundingLinksStatus =
+  | {
+      status: "checked";
+      /** The funding file the `funding` check found (repo-relative) */
+      file: string;
+      /** `platform:` entries written, including empty ones (none: an all-comment file) */
+      entries: number;
+      /** Supported platforms with at least one usable value, in file order (none: no Sponsor button) */
+      platforms: string[];
+      /** Entries GitHub cannot use as written (these fail the check) */
+      problems: FundingProblem[];
+    }
+  | { status: "skipped"; reason: string };
+
 export type ReportContactsStatus =
   | {
       status: "checked";
@@ -246,6 +261,8 @@ export interface DoctorReport {
   workflowActions: WorkflowActionsStatus;
   /** Whether the CODEOWNERS rules check ran (skipped without a CODEOWNERS file) */
   codeownersRules: CodeownersRulesStatus;
+  /** Whether the funding-links check ran (skipped without a FUNDING.yml) */
+  fundingLinks: FundingLinksStatus;
   /** Whether the reporting-contacts check ran (skipped without a Code of Conduct or security policy) */
   reportContacts: ReportContactsStatus;
   /** Whether the README badge check ran (skipped without a root README.md) */
@@ -510,7 +527,8 @@ const CHECKS: CheckDef[] = [
  * Public, data-only view of the file checks that always run (without matcher functions).
  * The npm publish-readiness checks are listed separately in `PACKAGE_JSON_CHECKS`,
  * the GitHub Actions version check in `WORKFLOW_ACTIONS_CHECK`, the
- * CODEOWNERS rules check in `CODEOWNERS_RULES_CHECK`, the reporting-contacts
+ * CODEOWNERS rules check in `CODEOWNERS_RULES_CHECK`, the funding-links check
+ * in `FUNDING_LINKS_CHECK`, the reporting-contacts
  * check in `REPORT_CONTACTS_CHECK`, the README
  * badge check in `README_BADGES_CHECK`, and the managed-files check in
  * `MANAGED_FILES_CHECK`. Every check's id, label and level come from the
@@ -566,6 +584,14 @@ export const CODEOWNERS_RULES_CHECK: DoctorCheck = {
   scaffoldPath: ".github/CODEOWNERS",
   hint: "Start each rule with a path pattern and give it owners GitHub accepts (`@user`, `@org/team` or an email), e.g. `* @octocat`; GitHub lists the lines it skipped on the file's page on github.com.",
   group: "codeowners-rules",
+};
+
+/** Recommended check that runs only when `.github/FUNDING.yml` exists. */
+export const FUNDING_LINKS_CHECK: DoctorCheck = {
+  ...catalogued("funding-links"),
+  scaffoldPath: ".github/FUNDING.yml",
+  hint: "List at least one platform GitHub supports with your account, e.g. `github: [octocat]` or `custom: [\"https://www.paypal.me/octocat\"]` (`ossready doctor --fix --github-owner <you>` adds `github: [<you>]` to a file with none).",
+  group: "funding-links",
 };
 
 /** Recommended check that runs only when a Code of Conduct or security policy exists. */
@@ -1026,6 +1052,37 @@ export function codeownersRulesFindings(s: Extract<CodeownersRulesStatus, { stat
 }
 
 /**
+ * Read the funding file the `funding` check found and check that GitHub can
+ * show a Sponsor button from it: at least one supported platform with a usable
+ * value, and no keys, values or lines GitHub cannot use.
+ */
+export async function checkFundingLinks(root: string, file: string | undefined): Promise<FundingLinksStatus> {
+  if (!file) return { status: "skipped", reason: "no .github/FUNDING.yml" };
+  let text: string;
+  try {
+    text = await readFile(join(root, file), "utf8");
+  } catch {
+    return { status: "skipped", reason: `${file} could not be read` };
+  }
+  const { entries, platforms, problems } = analyzeFunding(text);
+  return { status: "checked", file, entries, platforms, problems };
+}
+
+/** Whether the funding-links check passes. */
+export function fundingLinksOk(s: Extract<FundingLinksStatus, { status: "checked" }>): boolean {
+  return s.platforms.length > 0 && s.problems.length === 0;
+}
+
+/** Each reason the funding-links check failed, without the hint. */
+export function fundingLinksFindings(s: Extract<FundingLinksStatus, { status: "checked" }>): string[] {
+  const out = s.problems.map((p) => `${s.file} ${formatFundingProblem(p)}`);
+  if (!s.platforms.length) {
+    out.push(`${s.file} lists no funding platform with a value, so GitHub shows no Sponsor button`);
+  }
+  return out;
+}
+
+/**
  * Read the Code of Conduct and security policy the file checks found and list
  * every placeholder contact in them (reserved example domains, Contributor
  * Covenant `[INSERT ...]` fill-ins, `github.com/OWNER/` links).
@@ -1328,6 +1385,18 @@ export async function runDoctor(directory: string, options: RunDoctorOptions = {
     });
   }
 
+  let fundingLinks = await checkFundingLinks(root, results.find((r) => r.id === "funding")?.foundAt);
+  if (fundingLinks.status === "checked") {
+    const ok = fundingLinksOk(fundingLinks);
+    results.push({
+      ...FUNDING_LINKS_CHECK,
+      ok,
+      ...(ok
+        ? { foundAt: fundingLinks.file }
+        : { detail: `${fundingLinksFindings(fundingLinks).join("; ")}. ${FUNDING_LINKS_CHECK.hint}` }),
+    });
+  }
+
   const contactFiles = ["code-of-conduct", "security"]
     .map((id) => results.find((r) => r.id === id)?.foundAt)
     .filter((f): f is string => Boolean(f));
@@ -1390,6 +1459,9 @@ export async function runDoctor(directory: string, options: RunDoctorOptions = {
   if (codeownersRules.status === "checked" && !filtered.some((r) => r.group === "codeowners-rules")) {
     codeownersRules = FILTERED_OUT;
   }
+  if (fundingLinks.status === "checked" && !filtered.some((r) => r.group === "funding-links")) {
+    fundingLinks = FILTERED_OUT;
+  }
   if (reportContacts.status === "checked" && !filtered.some((r) => r.group === "report-contacts")) {
     reportContacts = FILTERED_OUT;
   }
@@ -1411,6 +1483,7 @@ export async function runDoctor(directory: string, options: RunDoctorOptions = {
     packageJson,
     workflowActions,
     codeownersRules,
+    fundingLinks,
     reportContacts,
     readmeBadges,
     managedFiles,
@@ -1553,6 +1626,23 @@ export function formatDoctorReport(report: DoctorReport): string {
     lines.push("");
   }
 
+  const fl = report.fundingLinks;
+  if (fl?.status === "checked") {
+    lines.push(`  Funding links (${fl.file}, recommended):`);
+    if (fundingLinksOk(fl)) {
+      lines.push(`    ✔ ${FUNDING_LINKS_CHECK.label} (${fl.platforms.join(", ")})`);
+    } else {
+      const findings = fundingLinksFindings(fl);
+      lines.push(`    ⚠ ${FUNDING_LINKS_CHECK.label} — ${findings.length} problem${findings.length === 1 ? "" : "s"}:`);
+      for (const f of findings) lines.push(`      ${f}`);
+      lines.push(`      ${FUNDING_LINKS_CHECK.hint}`);
+    }
+    lines.push("");
+  } else if (fl?.status === "skipped") {
+    lines.push(`  Funding links: skipped — ${fl.reason}`);
+    lines.push("");
+  }
+
   const rc = report.reportContacts;
   if (rc?.status === "checked") {
     lines.push(`  Reporting contacts (${rc.files.join(", ")}, recommended):`);
@@ -1648,7 +1738,14 @@ export function markdownCell(text: string): string {
 /** The conditional check groups, as the Markdown report names them when they are skipped. */
 const MARKDOWN_GROUPS: readonly [
   label: string,
-  key: "packageJson" | "workflowActions" | "codeownersRules" | "reportContacts" | "readmeBadges" | "managedFiles",
+  key:
+    | "packageJson"
+    | "workflowActions"
+    | "codeownersRules"
+    | "fundingLinks"
+    | "reportContacts"
+    | "readmeBadges"
+    | "managedFiles",
 ][] = [
   ["npm publish readiness (`package.json`)", "packageJson"],
   [
@@ -1656,6 +1753,7 @@ const MARKDOWN_GROUPS: readonly [
     "workflowActions",
   ],
   ["CODEOWNERS rules (`codeowners-rules`)", "codeownersRules"],
+  ["Funding links (`funding-links`)", "fundingLinks"],
   ["Reporting contacts (`report-contacts`)", "reportContacts"],
   ["README badges (`readme-badges`)", "readmeBadges"],
   ["ossready-managed files (`managed-files`)", "managedFiles"],

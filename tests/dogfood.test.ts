@@ -52,7 +52,7 @@ describe("ossready dogfoods its own scaffold", () => {
     expect(report.passed).toBe(report.total);
   });
 
-  it("runs the package.json, workflow-actions, workflow-permissions, workflow-injection, workflow-untrusted-checkout, dependabot-actions, codeowners-rules, report-contacts, readme-badges, and managed-files checks on itself (41/41)", async () => {
+  it("runs the package.json, workflow-actions, workflow-permissions, workflow-injection, workflow-untrusted-checkout, dependabot-actions, codeowners-rules, funding-links, report-contacts, readme-badges, and managed-files checks on itself (42/42)", async () => {
     const report = await runDoctor(repoRoot);
     expect(report.packageJson).toEqual({ status: "checked" });
     expect(report.results.filter((r) => r.group === "package-json").map((r) => r.id)).toEqual(
@@ -79,6 +79,14 @@ describe("ossready dogfoods its own scaffold", () => {
     expect(report.results.filter((r) => r.group === "codeowners-rules").map((r) => r.id)).toEqual([
       "codeowners-rules",
     ]);
+    expect(report.fundingLinks).toEqual({
+      status: "checked",
+      file: ".github/FUNDING.yml",
+      entries: 1,
+      platforms: ["github"],
+      problems: [],
+    });
+    expect(report.results.filter((r) => r.group === "funding-links").map((r) => r.id)).toEqual(["funding-links"]);
     expect(report.reportContacts).toEqual({
       status: "checked",
       files: ["CODE_OF_CONDUCT.md", "SECURITY.md"],
@@ -95,8 +103,8 @@ describe("ossready dogfoods its own scaffold", () => {
     expect(report.results.filter((r) => r.group === "managed-files").map((r) => r.id)).toEqual([
       "managed-files",
     ]);
-    expect(report.total).toBe(DOCTOR_CHECKS.length + PACKAGE_JSON_CHECKS.length + 9);
-    expect(report.total).toBe(41);
+    expect(report.total).toBe(DOCTOR_CHECKS.length + PACKAGE_JSON_CHECKS.length + 10);
+    expect(report.total).toBe(42);
   });
 
   it("passes `ossready sync` (a dry run with nothing pending)", async () => {
