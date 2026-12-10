@@ -19,6 +19,7 @@ import {
   WORKFLOW_UNTRUSTED_CHECKOUT_CHECK,
   DEPENDABOT_ACTIONS_CHECK,
   CODEOWNERS_RULES_CHECK,
+  FUNDING_LINKS_CHECK,
   REPORT_CONTACTS_CHECK,
 } from "../src/commands/doctor.js";
 import { FIX_FILES } from "../src/commands/fix.js";
@@ -35,6 +36,7 @@ const DOCTOR_ORDER = [
   WORKFLOW_UNTRUSTED_CHECKOUT_CHECK,
   DEPENDABOT_ACTIONS_CHECK,
   CODEOWNERS_RULES_CHECK,
+  FUNDING_LINKS_CHECK,
   REPORT_CONTACTS_CHECK,
   README_BADGES_CHECK,
   MANAGED_FILES_CHECK,
@@ -48,7 +50,7 @@ afterEach(() => {
 describe("doctor check catalogue (src/checks.ts)", () => {
   it("lists every doctor check once, in report order", () => {
     expect(CHECK_CATALOG.map((c) => c.id)).toEqual(DOCTOR_ORDER.map((c) => c.id));
-    expect(new Set(CHECK_CATALOG.map((c) => c.id)).size).toBe(41);
+    expect(new Set(CHECK_CATALOG.map((c) => c.id)).size).toBe(42);
   });
 
   it("is where doctor takes each check's label, level and group from", () => {
@@ -70,6 +72,7 @@ describe("doctor check catalogue (src/checks.ts)", () => {
     }
     expect(checkInfo("workflow-actions").fixable).toBe("no");
     expect(checkInfo("codeowners-rules").fixable).toBe("partial");
+    expect(checkInfo("funding-links").fixable).toBe("partial");
     expect(checkInfo("readme-badges").fixable).toBe("partial");
     expect(checkInfo("managed-files").fixable).toBe("yes");
   });
@@ -92,9 +95,9 @@ describe("doctor check catalogue (src/checks.ts)", () => {
 describe("ossready doctor --list", () => {
   it("prints every check with its title, level, --fix support and what it looks at", () => {
     const text = formatCheckList();
-    expect(text).toContain("ossready doctor checks (41)");
+    expect(text).toContain("ossready doctor checks (42)");
     expect(text).toContain("Required (8):");
-    expect(text).toContain("Recommended (33):");
+    expect(text).toContain("Recommended (34):");
     for (const c of CHECK_CATALOG) {
       expect(text).toContain(`${c.id} — ${c.title} [--fix: ${c.fixable}]`);
     }
@@ -113,7 +116,7 @@ describe("ossready doctor --list", () => {
       total: number;
       checks: { id: string; fixable: string; runsWhen: string; group?: string }[];
     };
-    expect(parsed.total).toBe(41);
+    expect(parsed.total).toBe(42);
     expect(parsed.checks).toEqual(checkList());
     expect(parsed.checks.map((c) => c.id)).toEqual(CHECK_CATALOG.map((c) => c.id));
     expect(parsed.checks.find((c) => c.id === "readme")).toMatchObject({
@@ -141,11 +144,11 @@ describe("ossready doctor --list", () => {
 });
 
 describe("doctor results are unchanged by the catalogue", () => {
-  it("reports ossready's own checks in catalogue order (41/41)", async () => {
+  it("reports ossready's own checks in catalogue order (42/42)", async () => {
     const report = await runDoctor(repoRoot);
     expect(report.results.map((r) => r.id)).toEqual(CHECK_CATALOG.map((c) => c.id));
-    expect(report.passed).toBe(41);
-    expect(report.total).toBe(41);
+    expect(report.passed).toBe(42);
+    expect(report.total).toBe(42);
   });
 
   it("keeps catalogue-only fields out of the results", async () => {

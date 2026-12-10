@@ -3,6 +3,7 @@ import { CHECK_CATALOG, plainText, type DoctorLevel } from "../checks.js";
 import type { DoctorReport, DoctorResult } from "./doctor.js";
 import { formatCodeownersProblem } from "../utils/codeowners.js";
 import { formatContactProblem } from "../utils/contacts.js";
+import { formatFundingProblem } from "../utils/funding.js";
 
 /**
  * SARIF 2.1.0 output for `ossready doctor --sarif`, so missing OSS-readiness
@@ -201,6 +202,23 @@ export function findingsFor(result: DoctorResult, report: DoctorReport): Finding
         message: `${other} is ignored because GitHub uses ${co.file} first; merge its rules and delete it.`,
         path: other,
         key: `shadowed:${other}`,
+      });
+    }
+    if (out.length) return out;
+  }
+  if (result.id === "funding-links" && report.fundingLinks?.status === "checked") {
+    const fl = report.fundingLinks;
+    const out: Finding[] = fl.problems.map((p) => ({
+      message: `${plainText(formatFundingProblem(p))}. ${plainText(result.hint)}`,
+      path: fl.file,
+      line: p.line,
+      key: `${p.kind}:${p.line}:${p.value}`,
+    }));
+    if (!fl.platforms.length) {
+      out.push({
+        message: `${fl.file} lists no funding platform with a value, so GitHub shows no Sponsor button. ${plainText(result.hint)}`,
+        path: fl.file,
+        key: "no-platforms",
       });
     }
     if (out.length) return out;

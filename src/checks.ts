@@ -18,6 +18,7 @@ export type CheckGroup =
   | "package-json"
   | "workflow-actions"
   | "codeowners-rules"
+  | "funding-links"
   | "report-contacts"
   | "readme-badges"
   | "managed-files";
@@ -455,6 +456,19 @@ export const CHECK_CATALOG: readonly CheckInfo[] = [
       "the CODEOWNERS file GitHub uses (`.github/`, then the repo root, then `docs/`): lines with no path pattern, malformed or placeholder owners (`@YOUR_GITHUB_USERNAME`), `!` / `[ ]` / `\\#` patterns CODEOWNERS does not support, no rule with an owner, and other CODEOWNERS files GitHub ignores",
     group: "codeowners-rules",
     runsWhen: "only when a CODEOWNERS file exists in the repo root, `.github/` or `docs/` (without one the `codeowners` check fails instead)",
+  },
+  {
+    id: "funding-links",
+    title: "Funding links GitHub can show",
+    level: "recommended",
+    description:
+      "The funding file lists at least one platform GitHub supports with a real account or link, so the repo shows a Sponsor button; an all-commented file (such as the one `ossready init` writes without `--github-owner`) shows nothing.",
+    fixable: "partial",
+    fix: "Adds `github: [owner]` to a funding file with no platforms (ossready's no-owner placeholder is rewritten as the owner template) when the GitHub owner is known; other problems are left for you to fix.",
+    looksAt:
+      "the `.github/FUNDING.yml` the `funding` check found: no platform with a value, keys GitHub does not support (`paypal`, `Github`), repeated keys, more than four `github` / `custom` values or more than one for other platforms, template placeholders (`YOUR_GITHUB_USERNAME`, `USERNAME`), malformed GitHub usernames (`@octocat`), `custom` links that are not full `http(s)://` URLs, Tidelift values without `platform-name/package-name`, and lines that are not `platform: value`",
+    group: "funding-links",
+    runsWhen: "only when `.github/FUNDING.yml` or `.yaml` exists (without one the `funding` check fails instead)",
   },
   {
     id: "report-contacts",

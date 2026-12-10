@@ -2,6 +2,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { codeownersText } from "../templates/github.js";
 import { codeOfConductContact } from "../templates/coc.js";
+import { fundingYmlText } from "../templates/funding.js";
 import { securityReportingText } from "../templates/security.js";
 import { findContactPlaceholders, isReservedEmailDomain } from "../utils/contacts.js";
 import { buildScaffoldFiles, type ScaffoldFile } from "../templates/index.js";
@@ -99,6 +100,13 @@ export interface FixPlan {
    * text and gets the rule appended.
    */
   codeowners?: { path: string; owner: string };
+  /**
+   * Funding file with no platform entries (only comments or blank lines) that
+   * gets `github: [owner]` (set only when the GitHub owner is known).
+   * ossready's own no-owner placeholder is rewritten as the owner template; any
+   * other such file keeps its text and gets the line appended.
+   */
+  fundingLinks?: { path: string; owner: string };
   /**
    * Code of Conduct / security policy whose ossready placeholder contacts get
    * replaced (the `conduct@example.com` contact, and SECURITY.md's no-owner
@@ -319,6 +327,7 @@ export async function planFix(
     files: ScaffoldFile[];
     packageJsonContent?: string;
     codeownersContent?: string;
+    fundingContent?: string;
     reportContactsContent?: Map<string, string>;
   }
 > {
@@ -335,6 +344,8 @@ export async function planFix(
   let readmeBadges: FixPlan["readmeBadges"];
   let codeowners: FixPlan["codeowners"];
   let codeownersContent: string | undefined;
+  let fundingLinks: FixPlan["fundingLinks"];
+  let fundingContent: string | undefined;
   const reportContacts: NonNullable<FixPlan["reportContacts"]> = [];
   const reportContactsContent = new Map<string, string>();
 
@@ -419,6 +430,34 @@ export async function planFix(
           ? `could not infer the GitHub owner — pass --github-owner <you> to add \`* @<you>\` to ${co.file}`
           : `edit CODEOWNERS by hand: ${result.detail ?? result.hint}`;
       skipped.push({ id: result.id, reason });
+      continue;
+    }
+    if (result.id === "funding-links") {
+      // Only a funding file with no entries at all is filled in, and only with
+      // the known owner's GitHub Sponsors; other funding choices are the maintainer's.
+      const fl = report.fundingLinks?.status === "checked" ? report.fundingLinks : undefined;
+      const owner = options.githubOwner;
+      const empty = Boolean(fl && fl.entries === 0 && fl.problems.length === 0);
+      if (fl && owner && empty) {
+        try {
+          const current = await readFile(resolve(root, fl.file), "utf8");
+          fundingContent =
+            current === fundingYmlText()
+              ? fundingYmlText({ githubOwner: owner })
+              : `${current}${current === "" || current.endsWith("\n") ? "" : "\n"}github: [${owner}]\n`;
+          fundingLinks = { path: fl.file, owner };
+          continue;
+        } catch {
+          // unreadable: fall through to the by-hand reason
+        }
+      }
+      skipped.push({
+        id: result.id,
+        reason:
+          fl && empty
+            ? `could not infer the GitHub owner — pass --github-owner <you> to add \`github: [<you>]\` to ${fl.file}`
+            : `edit ${fl?.file ?? ".github/FUNDING.yml"} by hand: ${result.detail ?? result.hint}`,
+      });
       continue;
     }
     if (result.id === "report-contacts") {
@@ -514,11 +553,13 @@ export async function planFix(
     ...(packageJson ? { packageJson } : {}),
     ...(readmeBadges ? { readmeBadges } : {}),
     ...(codeowners ? { codeowners } : {}),
+    ...(fundingLinks ? { fundingLinks } : {}),
     ...(reportContacts.length ? { reportContacts } : {}),
     options,
     files,
     ...(packageJsonContent ? { packageJsonContent } : {}),
     ...(codeownersContent !== undefined ? { codeownersContent } : {}),
+    ...(fundingContent !== undefined ? { fundingContent } : {}),
     ...(reportContactsContent.size ? { reportContactsContent } : {}),
   };
 }
@@ -581,10 +622,8 @@ export function replaceReportContacts(
  * updated separately by `doctorCommand`, through `ossready sync`.)
  */
 export async function applyFix(report: DoctorReport, flags: FixFlags = {}): Promise<FixPlan> {
-  const { files, packageJsonContent, codeownersContent, reportContactsContent, ...plan } = await planFix(
-    report,
-    flags,
-  );
+  const { files, packageJsonContent, codeownersContent, fundingContent, reportContactsContent, ...plan } =
+    await planFix(report, flags);
   if (!flags.dryRun) {
     for (const file of files) {
       await writeFileSafe(resolve(report.directory, file.path), file.content, false);
@@ -594,6 +633,9 @@ export async function applyFix(report: DoctorReport, flags: FixFlags = {}): Prom
     }
     if (plan.codeowners && codeownersContent !== undefined) {
       await writeFile(resolve(report.directory, plan.codeowners.path), codeownersContent, "utf8");
+    }
+    if (plan.fundingLinks && fundingContent !== undefined) {
+      await writeFile(resolve(report.directory, plan.fundingLinks.path), fundingContent, "utf8");
     }
     for (const [path, content] of reportContactsContent ?? []) {
       await writeFile(resolve(report.directory, path), content, "utf8");
@@ -633,7 +675,14 @@ export function formatFixPlan(plan: FixPlan, dryRun: boolean): string {
   if (plan.create.length) {
     lines.push(`  ${dryRun ? "Would create" : "Created"} (${plan.create.length}):`);
     for (const p of plan.create) lines.push(`    + ${p}`);
-  } else if (!plan.packageJson && !plan.readmeBadges && !plan.codeowners && !plan.reportContacts && !managedUpdates.length) {
+  } else if (
+    !plan.packageJson &&
+    !plan.readmeBadges &&
+    !plan.codeowners &&
+    !plan.fundingLinks &&
+    !plan.reportContacts &&
+    !managedUpdates.length
+  ) {
     lines.push("  Nothing to create.");
   }
   if (plan.packageJson) {
@@ -644,6 +693,11 @@ export function formatFixPlan(plan: FixPlan, dryRun: boolean): string {
   if (plan.codeowners) {
     lines.push(
       `  ${dryRun ? "Would add" : "Added"} \`* @${plan.codeowners.owner}\` to ${plan.codeowners.path} (it had no rules)`,
+    );
+  }
+  if (plan.fundingLinks) {
+    lines.push(
+      `  ${dryRun ? "Would add" : "Added"} \`github: [${plan.fundingLinks.owner}]\` to ${plan.fundingLinks.path} (it listed no platforms)`,
     );
   }
   for (const rc of plan.reportContacts ?? []) {
