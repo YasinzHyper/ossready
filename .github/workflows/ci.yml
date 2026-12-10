@@ -159,7 +159,8 @@ jobs:
       - name: CODEOWNERS assigns the given owner
         run: grep -Fx "* @example" "$SCAFFOLD_DIR/.github/CODEOWNERS"
       - name: FUNDING.yml lists the given owner
-        run: grep -Fx "github: [example]" "$SCAFFOLD_DIR/.github/FUNDING.yml"
+        run: |
+          grep -Fx "github: [example]" "$SCAFFOLD_DIR/.github/FUNDING.yml"
       - name: Code of Conduct and SECURITY.md name the given owner, not placeholders
         run: |
           grep -F "(currently [@example](https://github.com/example))" "$SCAFFOLD_DIR/CODE_OF_CONDUCT.md"
