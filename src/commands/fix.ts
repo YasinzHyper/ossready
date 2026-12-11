@@ -488,6 +488,14 @@ export async function planFix(
       }
       continue;
     }
+    if (result.id === "gitignore-rules") {
+      // Report-only: which paths a project ignores is the maintainer's call.
+      skipped.push({
+        id: result.id,
+        reason: `add \`node_modules/\` and \`.env\` to .gitignore if they should stay out of git: ${result.detail ?? result.hint}`,
+      });
+      continue;
+    }
     if (result.group === "workflow-actions") {
       // Report-only: rewriting someone's workflows is not a safe automatic edit.
       const count = report.workflowActions?.status === "checked" ? report.workflowActions.outdated.length : 0;

@@ -2,7 +2,7 @@
 
 # `ossready doctor` checks
 
-`ossready doctor` runs 42 checks, 8 required and 34 recommended. 19 of them always run. The other 23 run only when they apply: 13 `package.json` checks for npm publish readiness, `workflow-actions`, `workflow-permissions`, `workflow-injection`, `workflow-untrusted-checkout`, `dependabot-actions`, `codeowners-rules`, `funding-links`, `report-contacts`, `readme-badges` and `managed-files`.
+`ossready doctor` runs 43 checks, 8 required and 35 recommended. 19 of them always run. The other 24 run only when they apply: 13 `package.json` checks for npm publish readiness, `workflow-actions`, `workflow-permissions`, `workflow-injection`, `workflow-untrusted-checkout`, `dependabot-actions`, `codeowners-rules`, `funding-links`, `report-contacts`, `gitignore-rules`, `readme-badges` and `managed-files`.
 
 Required checks make `ossready doctor` exit with code 1 when they fail. Recommended checks are warnings that fail the run only with `--strict`. The Fix column says whether `ossready doctor --fix` can fix a failing check: yes, partial (only in some cases, see the check) or no (report only).
 
@@ -50,6 +50,7 @@ Print this catalogue in a terminal with `ossready doctor --list`, or as JSON wit
 | `codeowners-rules`            | CODEOWNERS rules GitHub can apply          | recommended | partial |
 | `funding-links`               | Funding links GitHub can show              | recommended | partial |
 | `report-contacts`             | Real reporting contacts                    | recommended | partial |
+| `gitignore-rules`             | .gitignore ignores dependencies and .env   | recommended | no      |
 | `readme-badges`               | README badges                              | recommended | partial |
 | `managed-files`               | ossready-managed files up to date          | recommended | yes     |
 
@@ -374,6 +375,14 @@ Real reporting contacts (recommended). The Code of Conduct and security policy t
 - Looks at: the Code of Conduct and security policy the `code-of-conduct` and `security` checks found: email addresses on reserved domains that never receive mail (`example.com`, `example.org`, `example.net`, `*.example`, `*.invalid`, `*.test`, `localhost`), Contributor Covenant fill-ins (`[INSERT CONTACT METHOD]`), and GitHub links to placeholder owners (`github.com/OWNER/…`); text inside `<!-- -->` comments is ignored
 - Runs: only when a Code of Conduct or security policy exists (without one the `code-of-conduct` or `security` check fails instead)
 - Fix: partial. When the GitHub owner is known (or `--coc-email` / `--security-email` is given), replaces the placeholders `ossready init` writes without `--github-owner`: the `conduct@example.com` contact in the Code of Conduct and the `OWNER` advisory link and `security@example.com` in the security policy; other placeholders are left for you to fix.
+
+### `gitignore-rules`
+
+.gitignore ignores dependencies and .env (recommended). The root `.gitignore` ignores `node_modules` and `.env`, so installed dependencies and local secrets are not committed. A `.gitignore` can exist and still miss both.
+
+- Looks at: the root `.gitignore`: whether git would ignore `node_modules/example-pkg/index.js` and `.env`, using gitignore rules (comments, negation, directory-only and `**` patterns). Subdirectory `.gitignore` files and global excludes are not read
+- Runs: only when a root `.gitignore` exists (without one the `gitignore` check fails instead)
+- Fix: no. Report only: add `node_modules/` and `.env` to the root `.gitignore`.
 
 ### `readme-badges`
 

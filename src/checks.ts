@@ -20,6 +20,7 @@ export type CheckGroup =
   | "codeowners-rules"
   | "funding-links"
   | "report-contacts"
+  | "gitignore-rules"
   | "readme-badges"
   | "managed-files";
 
@@ -483,6 +484,19 @@ export const CHECK_CATALOG: readonly CheckInfo[] = [
     group: "report-contacts",
     runsWhen:
       "only when a Code of Conduct or security policy exists (without one the `code-of-conduct` or `security` check fails instead)",
+  },
+  {
+    id: "gitignore-rules",
+    title: ".gitignore ignores dependencies and .env",
+    level: "recommended",
+    description:
+      "The root `.gitignore` ignores `node_modules` and `.env`, so installed dependencies and local secrets are not committed. A `.gitignore` can exist and still miss both.",
+    fixable: "no",
+    fix: "Report only: add `node_modules/` and `.env` to the root `.gitignore`.",
+    looksAt:
+      "the root `.gitignore`: whether git would ignore `node_modules/example-pkg/index.js` and `.env`, using gitignore rules (comments, negation, directory-only and `**` patterns). Subdirectory `.gitignore` files and global excludes are not read",
+    group: "gitignore-rules",
+    runsWhen: "only when a root `.gitignore` exists (without one the `gitignore` check fails instead)",
   },
   {
     id: "readme-badges",
