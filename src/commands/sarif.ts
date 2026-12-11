@@ -234,6 +234,16 @@ export function findingsFor(result: DoctorResult, report: DoctorReport): Finding
     );
     if (out.length) return out;
   }
+  if (result.id === "gitignore-rules" && report.gitignoreRules?.status === "checked") {
+    const gi = report.gitignoreRules;
+    if (gi.gaps.length) {
+      return gi.gaps.map((g) => ({
+        message: `${gi.file} does not ignore ${g.label}, so ${g.why}. ${plainText(result.hint)}`,
+        path: gi.file,
+        key: `gitignore:${g.label}`,
+      }));
+    }
+  }
   if (result.group === "managed-files" && report.managedFiles.status === "checked") {
     const stale = report.managedFiles.files.filter((f) => f.status === "outdated");
     if (stale.length) {

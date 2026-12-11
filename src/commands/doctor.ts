@@ -21,6 +21,7 @@ import {
 } from "../utils/codeowners.js";
 import { findContactPlaceholders, formatContactProblem, type ContactProblem } from "../utils/contacts.js";
 import { analyzeFunding, formatFundingProblem, type FundingProblem } from "../utils/funding.js";
+import { gitignoreGaps, type GitignoreGap } from "../utils/gitignore.js";
 import { GITHUB_OWNER_RE } from "../utils/github.js";
 import {
   BADGES_END,
@@ -198,6 +199,16 @@ export type ReportContactsStatus =
     }
   | { status: "skipped"; reason: string };
 
+export type GitignoreRulesStatus =
+  | {
+      status: "checked";
+      /** The root `.gitignore` */
+      file: string;
+      /** Expected paths the file does not ignore (these fail the check) */
+      gaps: GitignoreGap[];
+    }
+  | { status: "skipped"; reason: string };
+
 export type ReadmeBadgesStatus =
   | {
       status: "checked";
@@ -265,6 +276,8 @@ export interface DoctorReport {
   fundingLinks: FundingLinksStatus;
   /** Whether the reporting-contacts check ran (skipped without a Code of Conduct or security policy) */
   reportContacts: ReportContactsStatus;
+  /** Whether the gitignore-rules check ran (skipped without a root .gitignore) */
+  gitignoreRules: GitignoreRulesStatus;
   /** Whether the README badge check ran (skipped without a root README.md) */
   readmeBadges: ReadmeBadgesStatus;
   /** Whether the managed-files check ran (skipped when no file carries the ossready marker) */
@@ -600,6 +613,14 @@ export const REPORT_CONTACTS_CHECK: DoctorCheck = {
   scaffoldPath: "CODE_OF_CONDUCT.md",
   hint: "Replace each placeholder with an address or link a maintainer reads (`ossready doctor --fix --github-owner <you>` does this for the placeholders `ossready init` writes without an owner).",
   group: "report-contacts",
+};
+
+/** Recommended check that runs only when a root `.gitignore` exists. */
+export const GITIGNORE_RULES_CHECK: DoctorCheck = {
+  ...catalogued("gitignore-rules"),
+  scaffoldPath: ".gitignore",
+  hint: "Add `node_modules/` and `.env` to `.gitignore` so installed dependencies and local secrets stay out of git.",
+  group: "gitignore-rules",
 };
 
 /** Recommended check that runs only when a root `README.md` exists. */
@@ -1082,6 +1103,24 @@ export function fundingLinksFindings(s: Extract<FundingLinksStatus, { status: "c
   return out;
 }
 
+
+/** Read the root .gitignore and see whether it ignores node_modules and .env. */
+export async function checkGitignoreRules(root: string, file: string | undefined): Promise<GitignoreRulesStatus> {
+  if (!file) return { status: "skipped", reason: "no .gitignore" };
+  let text: string;
+  try {
+    text = await readFile(join(root, file), "utf8");
+  } catch {
+    return { status: "skipped", reason: `${file} could not be read` };
+  }
+  return { status: "checked", file, gaps: gitignoreGaps(text) };
+}
+
+/** Each reason the gitignore-rules check failed, without the hint. */
+export function gitignoreRulesFindings(s: Extract<GitignoreRulesStatus, { status: "checked" }>): string[] {
+  return s.gaps.map((g) => `${s.file} does not ignore ${g.label}, so ${g.why}`);
+}
+
 /**
  * Read the Code of Conduct and security policy the file checks found and list
  * every placeholder contact in them (reserved example domains, Contributor
@@ -1412,6 +1451,18 @@ export async function runDoctor(directory: string, options: RunDoctorOptions = {
     });
   }
 
+  let gitignoreRules = await checkGitignoreRules(root, results.find((r) => r.id === "gitignore")?.foundAt);
+  if (gitignoreRules.status === "checked") {
+    const ok = gitignoreRules.gaps.length === 0;
+    results.push({
+      ...GITIGNORE_RULES_CHECK,
+      ok,
+      ...(ok
+        ? { foundAt: gitignoreRules.file }
+        : { detail: `${gitignoreRulesFindings(gitignoreRules).join("; ")}. ${GITIGNORE_RULES_CHECK.hint}` }),
+    });
+  }
+
   let readmeBadges = await checkReadmeBadges(root, githubOwner);
   if (readmeBadges.status === "checked") {
     const ok = readmeBadges.state === "current";
@@ -1465,6 +1516,9 @@ export async function runDoctor(directory: string, options: RunDoctorOptions = {
   if (reportContacts.status === "checked" && !filtered.some((r) => r.group === "report-contacts")) {
     reportContacts = FILTERED_OUT;
   }
+  if (gitignoreRules.status === "checked" && !filtered.some((r) => r.group === "gitignore-rules")) {
+    gitignoreRules = FILTERED_OUT;
+  }
   if (readmeBadges.status === "checked" && !filtered.some((r) => r.group === "readme-badges")) {
     readmeBadges = FILTERED_OUT;
   }
@@ -1485,6 +1539,7 @@ export async function runDoctor(directory: string, options: RunDoctorOptions = {
     codeownersRules,
     fundingLinks,
     reportContacts,
+    gitignoreRules,
     readmeBadges,
     managedFiles,
     strict: strict.strict,
@@ -1660,6 +1715,23 @@ export function formatDoctorReport(report: DoctorReport): string {
     lines.push("");
   }
 
+  const gi = report.gitignoreRules;
+  if (gi?.status === "checked") {
+    lines.push(`  .gitignore rules (${gi.file}, recommended):`);
+    if (!gi.gaps.length) {
+      lines.push(`    ✔ ${GITIGNORE_RULES_CHECK.label} (node_modules, .env)`);
+    } else {
+      const findings = gitignoreRulesFindings(gi);
+      lines.push(`    ⚠ ${GITIGNORE_RULES_CHECK.label} — ${findings.length} problem${findings.length === 1 ? "" : "s"}:`);
+      for (const f of findings) lines.push(`      ${f}`);
+      lines.push(`      ${GITIGNORE_RULES_CHECK.hint}`);
+    }
+    lines.push("");
+  } else if (gi?.status === "skipped") {
+    lines.push(`  .gitignore rules: skipped — ${gi.reason}`);
+    lines.push("");
+  }
+
   const rb = report.readmeBadges;
   if (rb?.status === "checked") {
     const r = report.results.find((x) => x.group === "readme-badges");
@@ -1744,6 +1816,7 @@ const MARKDOWN_GROUPS: readonly [
     | "codeownersRules"
     | "fundingLinks"
     | "reportContacts"
+    | "gitignoreRules"
     | "readmeBadges"
     | "managedFiles",
 ][] = [
@@ -1755,6 +1828,7 @@ const MARKDOWN_GROUPS: readonly [
   ["CODEOWNERS rules (`codeowners-rules`)", "codeownersRules"],
   ["Funding links (`funding-links`)", "fundingLinks"],
   ["Reporting contacts (`report-contacts`)", "reportContacts"],
+  [".gitignore rules (`gitignore-rules`)", "gitignoreRules"],
   ["README badges (`readme-badges`)", "readmeBadges"],
   ["ossready-managed files (`managed-files`)", "managedFiles"],
 ];

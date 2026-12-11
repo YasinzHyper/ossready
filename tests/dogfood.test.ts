@@ -52,7 +52,7 @@ describe("ossready dogfoods its own scaffold", () => {
     expect(report.passed).toBe(report.total);
   });
 
-  it("runs the package.json, workflow-actions, workflow-permissions, workflow-injection, workflow-untrusted-checkout, dependabot-actions, codeowners-rules, funding-links, report-contacts, readme-badges, and managed-files checks on itself (42/42)", async () => {
+  it("runs the package.json, workflow-actions, workflow-permissions, workflow-injection, workflow-untrusted-checkout, dependabot-actions, codeowners-rules, funding-links, report-contacts, gitignore-rules, readme-badges, and managed-files checks on itself (43/43)", async () => {
     const report = await runDoctor(repoRoot);
     expect(report.packageJson).toEqual({ status: "checked" });
     expect(report.results.filter((r) => r.group === "package-json").map((r) => r.id)).toEqual(
@@ -103,8 +103,8 @@ describe("ossready dogfoods its own scaffold", () => {
     expect(report.results.filter((r) => r.group === "managed-files").map((r) => r.id)).toEqual([
       "managed-files",
     ]);
-    expect(report.total).toBe(DOCTOR_CHECKS.length + PACKAGE_JSON_CHECKS.length + 10);
-    expect(report.total).toBe(42);
+    expect(report.total).toBe(DOCTOR_CHECKS.length + PACKAGE_JSON_CHECKS.length + 11);
+    expect(report.total).toBe(43);
   });
 
   it("passes `ossready sync` (a dry run with nothing pending)", async () => {
