@@ -17,6 +17,22 @@ function yarnInstallSteps(): string {
           YARN_ENABLE_IMMUTABLE_INSTALLS: "false"`;
 }
 
+/**
+ * pnpm/action-setup needs a pnpm version: the `version:` input, or package.json's
+ * `packageManager` field. Setting both to different values (`9` vs `pnpm@10.x`,
+ * or even `9` vs `pnpm@9.15.0`) makes the step throw "Multiple versions of pnpm
+ * specified", so a repo that pins pnpm in package.json gets no `version:` input.
+ */
+function pnpmSetupStep(pinnedInPackageJson: boolean | undefined): string {
+  return pinnedInPackageJson
+    ? `      # pnpm/action-setup reads the pnpm version from package.json's
+      # packageManager field; adding \`version:\` here too fails the step.
+      - uses: pnpm/action-setup@v6`
+    : `      - uses: pnpm/action-setup@v6
+        with:
+          version: 9`;
+}
+
 export function ciWorkflowText(opts: ScaffoldOptions): string {
   const { packageManager } = opts;
   // Fresh scaffolds have no lockfile. Use plain install (no cache / no frozen
@@ -24,9 +40,7 @@ export function ciWorkflowText(opts: ScaffoldOptions): string {
   // (or pnpm/yarn/bun frozen install + cache) for faster, reproducible CI.
   const setupSteps =
     packageManager === "pnpm"
-      ? `      - uses: pnpm/action-setup@v6
-        with:
-          version: 9
+      ? `${pnpmSetupStep(opts.pnpmPinnedInPackageJson)}
       - uses: actions/setup-node@v7
         with:
           node-version: \${{ matrix.node-version }}
