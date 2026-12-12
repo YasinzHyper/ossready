@@ -13,6 +13,12 @@ export interface ScaffoldOptions {
   githubOwner?: string;
   /** Explicit --author when provided (CITATION.cff authors, package.json author; LICENSE still uses copyrightHolder) */
   author?: string;
+  /**
+   * package.json pins pnpm in its Corepack `packageManager` field (`pnpm@<version>`).
+   * pnpm/action-setup then reads the version from there and fails the CI step when
+   * the workflow also sets `version:`, so the pnpm CI template leaves it out.
+   */
+  pnpmPinnedInPackageJson?: boolean;
 }
 
 /** Package managers `ossready init --package-manager` accepts. */

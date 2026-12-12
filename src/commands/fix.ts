@@ -157,6 +157,14 @@ async function readJson(path: string): Promise<PackageJsonLike | undefined> {
   }
 }
 
+/**
+ * Whether package.json's Corepack `packageManager` field pins a pnpm release
+ * (`pnpm@<version>[+<hash>]`), the form pnpm/action-setup reads its version from.
+ */
+export function pinsPnpmVersion(field: unknown): boolean {
+  return typeof field === "string" && /^pnpm@\S/.test(field.trim());
+}
+
 /** Package manager from package.json's Corepack `packageManager` field (e.g. `yarn@4.6.0`). */
 export function packageManagerFromField(field: unknown): ScaffoldOptions["packageManager"] | undefined {
   if (typeof field !== "string") return undefined;
@@ -249,6 +257,7 @@ export async function inferScaffoldOptions(
       securityEmail,
       githubOwner,
       author,
+      ...(pinsPnpmVersion(pkg.packageManager) ? { pnpmPinnedInPackageJson: true } : {}),
     },
   };
 }
