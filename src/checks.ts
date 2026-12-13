@@ -21,6 +21,7 @@ export type CheckGroup =
   | "funding-links"
   | "report-contacts"
   | "gitignore-rules"
+  | "readme-links"
   | "readme-badges"
   | "managed-files";
 
@@ -497,6 +498,19 @@ export const CHECK_CATALOG: readonly CheckInfo[] = [
       "the root `.gitignore`: whether git would ignore `node_modules/example-pkg/index.js` and `.env`, using gitignore rules (comments, negation, directory-only and `**` patterns). Subdirectory `.gitignore` files and global excludes are not read",
     group: "gitignore-rules",
     runsWhen: "only when a root `.gitignore` exists (without one the `gitignore` check fails instead)",
+  },
+  {
+    id: "readme-links",
+    title: "README links resolve",
+    level: "recommended",
+    description:
+      "Relative links and images in the README point at files that exist in the repo, with the exact case GitHub needs, and `#anchors` point at real headings. A moved, renamed or never-created file leaves a 404 on the repo's front page.",
+    fixable: "no",
+    fix: "Report only: create the missing file or fix the link.",
+    looksAt:
+      "the Markdown README the `readme` check found: inline links and images, reference definitions and HTML `href` / `src` attributes outside code blocks and `<!-- -->` comments. Absolute URLs and links above the repo root (`../../issues`) are not followed; `#fragments` are checked only on Markdown targets, against GitHub heading slugs and `id` / `name` anchors",
+    group: "readme-links",
+    runsWhen: "only when the README is Markdown (`.md` or `.markdown`; without a README the `readme` check fails instead)",
   },
   {
     id: "readme-badges",

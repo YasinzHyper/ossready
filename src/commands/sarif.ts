@@ -4,6 +4,7 @@ import type { DoctorReport, DoctorResult } from "./doctor.js";
 import { formatCodeownersProblem } from "../utils/codeowners.js";
 import { formatContactProblem } from "../utils/contacts.js";
 import { formatFundingProblem } from "../utils/funding.js";
+import { formatLinkProblem } from "../utils/markdownLinks.js";
 
 /**
  * SARIF 2.1.0 output for `ossready doctor --sarif`, so missing OSS-readiness
@@ -232,6 +233,16 @@ export function findingsFor(result: DoctorResult, report: DoctorReport): Finding
         key: `${p.kind}:${p.line}:${p.value}`,
       })),
     );
+    if (out.length) return out;
+  }
+  if (result.id === "readme-links" && report.readmeLinks?.status === "checked") {
+    const rl = report.readmeLinks;
+    const out: Finding[] = rl.problems.map((p) => ({
+      message: `${plainText(formatLinkProblem(p))}. ${plainText(result.hint)}`,
+      path: rl.file,
+      line: p.line,
+      key: `${p.kind}:${p.line}:${p.target}`,
+    }));
     if (out.length) return out;
   }
   if (result.id === "gitignore-rules" && report.gitignoreRules?.status === "checked") {
