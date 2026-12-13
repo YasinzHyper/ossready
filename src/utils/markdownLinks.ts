@@ -135,7 +135,8 @@ function dropHtmlTags(text: string): string {
   let out = "";
   let i = 0;
   while (i < text.length) {
-    const close = text[i] === "<" ? text.indexOf(">", i + 1) : -1;
+    // A tag starts with `<` then a letter or `/` (`a < b` is text, as in Markdown).
+    const close = text[i] === "<" && /[a-zA-Z/]/.test(text[i + 1] ?? "") ? text.indexOf(">", i + 1) : -1;
     if (close > i + 1) {
       i = close + 1;
       continue;
