@@ -127,6 +127,26 @@ export function isExternalLink(target: string): boolean {
 }
 
 /**
+ * Heading text without inline HTML tags (`<code>x</code>` → `x`). Only used to
+ * compute anchor slugs, never to produce HTML; any `<` / `>` left behind is
+ * dropped by the slug's punctuation filter anyway.
+ */
+function dropHtmlTags(text: string): string {
+  let out = "";
+  let i = 0;
+  while (i < text.length) {
+    const close = text[i] === "<" ? text.indexOf(">", i + 1) : -1;
+    if (close > i + 1) {
+      i = close + 1;
+      continue;
+    }
+    out += text[i];
+    i++;
+  }
+  return out;
+}
+
+/**
  * GitHub's heading anchor for `text` (github-slugger): Markdown formatting
  * removed, lowercased, punctuation dropped, spaces turned into hyphens.
  */
@@ -136,9 +156,9 @@ export function githubSlug(text: string, keepEmphasis = false): string {
     // Images render no text; links keep their text (inline `(url)` or reference `[label]`).
     .replace(/!\[[^\]]*\](?:\([^)]*\)|\[[^\]]*\])/g, "")
     .replace(/\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])/g, "$1")
-    .replace(/<[^>]+>/g, "")
     .replace(/`/g, "");
-  return (keepEmphasis ? plain : plain.replace(/(\*\*|__|\*|_|~~)(?=\S)([^*_~]*?\S)\1/g, "$2"))
+  const textOnly = dropHtmlTags(plain);
+  return (keepEmphasis ? textOnly : textOnly.replace(/(\*\*|__|\*|_|~~)(?=\S)([^*_~]*?\S)\1/g, "$2"))
     .toLowerCase()
     .replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, "")
     .replace(/ /g, "-");

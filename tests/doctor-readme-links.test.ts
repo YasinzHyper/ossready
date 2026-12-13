@@ -87,6 +87,8 @@ describe("GitHub heading anchors", () => {
     expect(githubSlug("[Install](https://x.dev) it")).toBe("install-it");
     expect(githubSlug("Markdown Tools [![][AL]](https://x.dev)")).toBe("markdown-tools-");
     expect(githubSlug("Überblick & Ünïcode")).toBe("überblick--ünïcode");
+    expect(githubSlug("Use <code>npx</code> <kbd>now</kbd>")).toBe("use-npx-now");
+    expect(githubSlug("a < b > c")).toBe("a--b--c");
   });
 
   it("collects ATX, setext and HTML headings, numbers repeats, and reads id/name anchors", () => {
