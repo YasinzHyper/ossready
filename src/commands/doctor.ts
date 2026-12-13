@@ -22,6 +22,7 @@ import {
 import { findContactPlaceholders, formatContactProblem, type ContactProblem } from "../utils/contacts.js";
 import { analyzeFunding, formatFundingProblem, type FundingProblem } from "../utils/funding.js";
 import { gitignoreGaps, type GitignoreGap } from "../utils/gitignore.js";
+import { checkMarkdownLinks, formatLinkProblem, type LinkProblem } from "../utils/markdownLinks.js";
 import { GITHUB_OWNER_RE } from "../utils/github.js";
 import {
   BADGES_END,
@@ -209,6 +210,18 @@ export type GitignoreRulesStatus =
     }
   | { status: "skipped"; reason: string };
 
+export type ReadmeLinksStatus =
+  | {
+      status: "checked";
+      /** The README the `readme` check found */
+      file: string;
+      /** Relative links that were checked (external URLs are not counted) */
+      links: number;
+      /** Links that do not resolve (these fail the check) */
+      problems: LinkProblem[];
+    }
+  | { status: "skipped"; reason: string };
+
 export type ReadmeBadgesStatus =
   | {
       status: "checked";
@@ -278,6 +291,8 @@ export interface DoctorReport {
   reportContacts: ReportContactsStatus;
   /** Whether the gitignore-rules check ran (skipped without a root .gitignore) */
   gitignoreRules: GitignoreRulesStatus;
+  /** Whether the README-links check ran (skipped without a Markdown README) */
+  readmeLinks: ReadmeLinksStatus;
   /** Whether the README badge check ran (skipped without a root README.md) */
   readmeBadges: ReadmeBadgesStatus;
   /** Whether the managed-files check ran (skipped when no file carries the ossready marker) */
@@ -621,6 +636,14 @@ export const GITIGNORE_RULES_CHECK: DoctorCheck = {
   scaffoldPath: ".gitignore",
   hint: "Add `node_modules/` and `.env` to `.gitignore` so installed dependencies and local secrets stay out of git.",
   group: "gitignore-rules",
+};
+
+/** Recommended check that runs only when the README is Markdown. */
+export const README_LINKS_CHECK: DoctorCheck = {
+  ...catalogued("readme-links"),
+  scaffoldPath: "README.md",
+  hint: "Create the missing files or fix the links, so the README has no 404s on GitHub.",
+  group: "readme-links",
 };
 
 /** Recommended check that runs only when a root `README.md` exists. */
@@ -1121,6 +1144,25 @@ export function gitignoreRulesFindings(s: Extract<GitignoreRulesStatus, { status
   return s.gaps.map((g) => `${s.file} does not ignore ${g.label}, so ${g.why}`);
 }
 
+/** Read the Markdown README the `readme` check found and check its relative links. */
+export async function checkReadmeLinks(root: string, file: string | undefined): Promise<ReadmeLinksStatus> {
+  if (!file) return { status: "skipped", reason: "no README" };
+  if (!/\.(md|markdown)$/i.test(file)) return { status: "skipped", reason: `${file} is not Markdown` };
+  let text: string;
+  try {
+    text = await readFile(join(root, file), "utf8");
+  } catch {
+    return { status: "skipped", reason: `${file} could not be read` };
+  }
+  const { links, problems } = await checkMarkdownLinks(root, file, text);
+  return { status: "checked", file, links, problems };
+}
+
+/** Each broken link the readme-links check found, without the hint. */
+export function readmeLinksFindings(s: Extract<ReadmeLinksStatus, { status: "checked" }>): string[] {
+  return s.problems.map((p) => `${s.file} ${formatLinkProblem(p)}`);
+}
+
 /**
  * Read the Code of Conduct and security policy the file checks found and list
  * every placeholder contact in them (reserved example domains, Contributor
@@ -1463,6 +1505,18 @@ export async function runDoctor(directory: string, options: RunDoctorOptions = {
     });
   }
 
+  let readmeLinks = await checkReadmeLinks(root, results.find((r) => r.id === "readme")?.foundAt);
+  if (readmeLinks.status === "checked") {
+    const ok = readmeLinks.problems.length === 0;
+    results.push({
+      ...README_LINKS_CHECK,
+      ok,
+      ...(ok
+        ? { foundAt: readmeLinks.file }
+        : { detail: `${readmeLinksFindings(readmeLinks).join("; ")}. ${README_LINKS_CHECK.hint}` }),
+    });
+  }
+
   let readmeBadges = await checkReadmeBadges(root, githubOwner);
   if (readmeBadges.status === "checked") {
     const ok = readmeBadges.state === "current";
@@ -1519,6 +1573,9 @@ export async function runDoctor(directory: string, options: RunDoctorOptions = {
   if (gitignoreRules.status === "checked" && !filtered.some((r) => r.group === "gitignore-rules")) {
     gitignoreRules = FILTERED_OUT;
   }
+  if (readmeLinks.status === "checked" && !filtered.some((r) => r.group === "readme-links")) {
+    readmeLinks = FILTERED_OUT;
+  }
   if (readmeBadges.status === "checked" && !filtered.some((r) => r.group === "readme-badges")) {
     readmeBadges = FILTERED_OUT;
   }
@@ -1540,6 +1597,7 @@ export async function runDoctor(directory: string, options: RunDoctorOptions = {
     fundingLinks,
     reportContacts,
     gitignoreRules,
+    readmeLinks,
     readmeBadges,
     managedFiles,
     strict: strict.strict,
@@ -1732,6 +1790,23 @@ export function formatDoctorReport(report: DoctorReport): string {
     lines.push("");
   }
 
+  const rl = report.readmeLinks;
+  if (rl?.status === "checked") {
+    lines.push(`  README links (${rl.file}, recommended):`);
+    if (!rl.problems.length) {
+      lines.push(`    ✔ ${README_LINKS_CHECK.label} (${rl.links} relative link${rl.links === 1 ? "" : "s"})`);
+    } else {
+      const findings = readmeLinksFindings(rl);
+      lines.push(`    ⚠ ${README_LINKS_CHECK.label} — ${findings.length} broken link${findings.length === 1 ? "" : "s"}:`);
+      for (const f of findings) lines.push(`      ${f}`);
+      lines.push(`      ${README_LINKS_CHECK.hint}`);
+    }
+    lines.push("");
+  } else if (rl?.status === "skipped") {
+    lines.push(`  README links: skipped — ${rl.reason}`);
+    lines.push("");
+  }
+
   const rb = report.readmeBadges;
   if (rb?.status === "checked") {
     const r = report.results.find((x) => x.group === "readme-badges");
@@ -1817,6 +1892,7 @@ const MARKDOWN_GROUPS: readonly [
     | "fundingLinks"
     | "reportContacts"
     | "gitignoreRules"
+    | "readmeLinks"
     | "readmeBadges"
     | "managedFiles",
 ][] = [
@@ -1829,6 +1905,7 @@ const MARKDOWN_GROUPS: readonly [
   ["Funding links (`funding-links`)", "fundingLinks"],
   ["Reporting contacts (`report-contacts`)", "reportContacts"],
   [".gitignore rules (`gitignore-rules`)", "gitignoreRules"],
+  ["README links (`readme-links`)", "readmeLinks"],
   ["README badges (`readme-badges`)", "readmeBadges"],
   ["ossready-managed files (`managed-files`)", "managedFiles"],
 ];

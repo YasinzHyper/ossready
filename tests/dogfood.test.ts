@@ -52,7 +52,7 @@ describe("ossready dogfoods its own scaffold", () => {
     expect(report.passed).toBe(report.total);
   });
 
-  it("runs the package.json, workflow-actions, workflow-permissions, workflow-injection, workflow-untrusted-checkout, dependabot-actions, codeowners-rules, funding-links, report-contacts, gitignore-rules, readme-badges, and managed-files checks on itself (43/43)", async () => {
+  it("runs the package.json, workflow-actions, workflow-permissions, workflow-injection, workflow-untrusted-checkout, dependabot-actions, codeowners-rules, funding-links, report-contacts, gitignore-rules, readme-links, readme-badges, and managed-files checks on itself (44/44)", async () => {
     const report = await runDoctor(repoRoot);
     expect(report.packageJson).toEqual({ status: "checked" });
     expect(report.results.filter((r) => r.group === "package-json").map((r) => r.id)).toEqual(
@@ -95,6 +95,8 @@ describe("ossready dogfoods its own scaffold", () => {
     expect(report.results.filter((r) => r.group === "report-contacts").map((r) => r.id)).toEqual([
       "report-contacts",
     ]);
+    expect(report.readmeLinks).toMatchObject({ status: "checked", file: "README.md", problems: [] });
+    expect(report.results.filter((r) => r.group === "readme-links").map((r) => r.id)).toEqual(["readme-links"]);
     expect(report.readmeBadges).toMatchObject({ status: "checked", state: "current", owner: "YasinzHyper" });
     expect(report.results.filter((r) => r.group === "readme-badges").map((r) => r.id)).toEqual([
       "readme-badges",
@@ -103,8 +105,8 @@ describe("ossready dogfoods its own scaffold", () => {
     expect(report.results.filter((r) => r.group === "managed-files").map((r) => r.id)).toEqual([
       "managed-files",
     ]);
-    expect(report.total).toBe(DOCTOR_CHECKS.length + PACKAGE_JSON_CHECKS.length + 11);
-    expect(report.total).toBe(43);
+    expect(report.total).toBe(DOCTOR_CHECKS.length + PACKAGE_JSON_CHECKS.length + 12);
+    expect(report.total).toBe(44);
   });
 
   it("passes `ossready sync` (a dry run with nothing pending)", async () => {

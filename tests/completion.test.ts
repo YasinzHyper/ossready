@@ -200,6 +200,7 @@ describe("bash completion", () => {
     expect(bashComplete("ossready doctor --check readme")).toEqual([
       "readme",
       "readme-badges",
+      "readme-links",
     ]);
     expect(bashComplete("ossready doctor . --skip funding,cit")).toEqual([
       "funding,citation",

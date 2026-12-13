@@ -497,6 +497,11 @@ export async function planFix(
       }
       continue;
     }
+    if (result.id === "readme-links") {
+      // Report-only: whether to create the file or change the link is the maintainer's call.
+      skipped.push({ id: result.id, reason: `create the missing files or fix the README links: ${result.detail ?? result.hint}` });
+      continue;
+    }
     if (result.id === "gitignore-rules") {
       // Report-only: which paths a project ignores is the maintainer's call.
       skipped.push({
