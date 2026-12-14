@@ -71,6 +71,25 @@ describe("ossready doctor", () => {
     expect(byId.license.foundAt).toBe("LICENSE.txt");
   });
 
+  it("finds a Code of Conduct named with hyphens, as GitHub does (code-of-conduct.md)", async () => {
+    for (const rel of ["code-of-conduct.md", ".github/CODE-OF-CONDUCT.md", "docs/Code-Of-Conduct.txt", "CODE-OF-CONDUCT"]) {
+      const dir = await makeTempDir();
+      await put(dir, rel);
+      const report = await runDoctor(dir);
+      const coc = report.results.find((r) => r.id === "code-of-conduct");
+      expect(coc, rel).toMatchObject({ ok: true, foundAt: rel });
+    }
+  });
+
+  it("does not take other hyphenated or misspelled names for a Code of Conduct", async () => {
+    const dir = await makeTempDir();
+    for (const rel of ["code-of-conduct.html", "code-of_conduct-notes.md", "codeofconduct.md", ".github/code-of-conduct.rst"]) {
+      await put(dir, rel);
+    }
+    const report = await runDoctor(dir);
+    expect(report.results.find((r) => r.id === "code-of-conduct")?.ok).toBe(false);
+  });
+
   it("detects CI, CodeQL, and Scorecard by workflow contents", async () => {
     const dir = await makeTempDir();
     await put(dir, ".github/workflows/test.yaml", "on:\n  pull_request:\njobs: {}\n");

@@ -103,6 +103,14 @@ describe("report-contacts doctor check", () => {
     expect(formatDoctorReport(report)).toContain("✔ Real reporting contacts (no placeholders)");
   });
 
+  it("reads a Code of Conduct named code-of-conduct.md", async () => {
+    const { r } = await contactsResult({
+      "code-of-conduct.md": "# CoC\n\nReport to [INSERT CONTACT METHOD].\n",
+    });
+    expect(r?.ok).toBe(false);
+    expect(r?.detail).toContain("code-of-conduct.md line 3: [INSERT CONTACT METHOD] is a template placeholder, not a contact");
+  });
+
   it("fails on placeholders with file and line, in every output format", async () => {
     const { r, report } = await contactsResult({
       "docs/CODE_OF_CONDUCT.md": "# CoC\n\nReport to [INSERT CONTACT METHOD].\n",

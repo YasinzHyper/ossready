@@ -444,7 +444,15 @@ const CHECKS: CheckDef[] = [
     ...catalogued("code-of-conduct"),
     scaffoldPath: "CODE_OF_CONDUCT.md",
     hint: "Set community standards (ossready uses Contributor Covenant 2.1).",
-    match: anyFile(COMMUNITY_DIRS, ["CODE_OF_CONDUCT.md", "CODE_OF_CONDUCT", "CODE_OF_CONDUCT.txt"]),
+    // GitHub also accepts hyphens (code-of-conduct.md, as in chalk/chalk and sindresorhus/.github).
+    match: anyFile(COMMUNITY_DIRS, [
+      "CODE_OF_CONDUCT.md",
+      "CODE_OF_CONDUCT",
+      "CODE_OF_CONDUCT.txt",
+      "CODE-OF-CONDUCT.md",
+      "CODE-OF-CONDUCT",
+      "CODE-OF-CONDUCT.txt",
+    ]),
   },
   {
     ...catalogued("contributing"),
