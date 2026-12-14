@@ -163,6 +163,22 @@ describe("ossready doctor --fix", () => {
     );
   });
 
+  it("does not add CODE_OF_CONDUCT.md next to an existing code-of-conduct.md", async () => {
+    const dir = await makeTempDir();
+    await put(dir, "package.json", JSON.stringify(PKG));
+    await put(dir, "code-of-conduct.md", "# Code of Conduct\n\nBe kind. Report to @jane-doe.\n");
+    quiet();
+
+    const plan = await planFix(await runDoctor(dir));
+    expect(plan.create).not.toContain("CODE_OF_CONDUCT.md");
+
+    await doctorCommand(dir, { fix: true });
+    expect(await pathExists(join(dir, "CODE_OF_CONDUCT.md"))).toBe(false);
+    expect(await readFile(join(dir, "code-of-conduct.md"), "utf8")).toBe(
+      "# Code of Conduct\n\nBe kind. Report to @jane-doe.\n",
+    );
+  });
+
   it("leaves LICENSE alone when the license is unknown", async () => {
     const dir = await makeTempDir();
     await put(dir, "package.json", JSON.stringify({ name: "mystery", license: "GPL-3.0-only" }));

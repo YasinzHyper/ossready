@@ -75,7 +75,7 @@ export const CHECK_CATALOG: readonly CheckInfo[] = [
     fixable: "yes",
     fix: "Writes `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1).",
     looksAt:
-      "`CODE_OF_CONDUCT.md`, `CODE_OF_CONDUCT` or `CODE_OF_CONDUCT.txt` in the repo root, `.github/` or `docs/` (any case)",
+      "`CODE_OF_CONDUCT.md`, `CODE_OF_CONDUCT` or `CODE_OF_CONDUCT.txt` (or the same names with hyphens, such as `code-of-conduct.md`) in the repo root, `.github/` or `docs/` (any case)",
   },
   {
     id: "contributing",

@@ -77,7 +77,7 @@ License (required). A license file, so others can legally reuse the code.
 
 Code of Conduct (required). A Code of Conduct that sets community standards.
 
-- Looks at: `CODE_OF_CONDUCT.md`, `CODE_OF_CONDUCT` or `CODE_OF_CONDUCT.txt` in the repo root, `.github/` or `docs/` (any case)
+- Looks at: `CODE_OF_CONDUCT.md`, `CODE_OF_CONDUCT` or `CODE_OF_CONDUCT.txt` (or the same names with hyphens, such as `code-of-conduct.md`) in the repo root, `.github/` or `docs/` (any case)
 - Runs: always
 - Fix: yes. Writes `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1).
 
