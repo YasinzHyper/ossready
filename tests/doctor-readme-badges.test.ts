@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,6 +17,7 @@ import {
   runDoctor,
 } from "../src/commands/doctor.js";
 import { initCommand } from "../src/commands/init.js";
+import { findingsFor } from "../src/commands/sarif.js";
 import { licenseText } from "../src/templates/license.js";
 import { scaffoldBadgeBlock } from "../src/templates/readme.js";
 import { PACKAGE_MANAGERS } from "../src/templates/types.js";
@@ -92,6 +93,7 @@ describe("doctor readme-badges check", () => {
       const report = await runDoctor(dir);
       expect(report.readmeBadges).toEqual({
         status: "checked",
+        file: "README.md",
         state: "current",
         owner: "octo",
         badges: ALL,
@@ -115,6 +117,7 @@ describe("doctor readme-badges check", () => {
     const report = await runDoctor(dir);
     expect(report.readmeBadges).toEqual({
       status: "checked",
+      file: "README.md",
       state: "current",
       badges: ["npm-version", "npm-downloads", "license"],
       needsOwner: ["ci", "scorecard", "codeql"],
@@ -177,6 +180,48 @@ describe("doctor readme-badges check", () => {
     const parsed = JSON.parse(logs.join("\n")) as { fix: { skipped: { id: string; reason: string }[] } };
     expect(parsed.fix.skipped.find((s) => s.id === "readme-badges")?.reason).toContain("by hand");
     expect(await readFile(join(dir, "README.md"), "utf8")).toBe(text);
+  });
+});
+
+describe("readme-badges with a lowercase or mixed-case root README", () => {
+  it("checks readme.md (not skipped as 'no README.md') and names it in the report", async () => {
+    const dir = await tempDir();
+    await put(dir, "package.json", JSON.stringify(PKG));
+    await put(dir, "LICENSE", MIT_LICENSE);
+    await put(dir, "readme.md", "# badge-lib\n\nHello\n");
+    const report = await runDoctor(dir);
+    expect(report.readmeBadges).toMatchObject({ status: "checked", file: "readme.md", state: "missing" });
+    const r = report.results.find((x) => x.id === "readme-badges");
+    expect(r?.detail).toContain("readme.md has no");
+    const text = formatDoctorReport(report);
+    expect(text).toContain("README badges (readme.md, recommended):");
+    expect(text).not.toContain("README badges: skipped");
+    // SARIF / --annotations point at the file that exists.
+    expect(findingsFor(r!, report).map((f) => f.path)).toEqual(["readme.md"]);
+  });
+
+  it("--fix writes the block into Readme.md, never a second README.md, then passes --strict", async () => {
+    const dir = await tempDir();
+    await put(dir, "package.json", JSON.stringify(PKG));
+    await put(dir, "Readme.md", "# badge-lib\n\nHello\n");
+
+    const dryLogs = quiet();
+    await doctorCommand(dir, { fix: true, dryRun: true, json: true });
+    const parsed = JSON.parse(dryLogs.join("\n")) as { fix: { readmeBadges?: { path: string } } };
+    expect(parsed.fix.readmeBadges).toEqual({ path: "Readme.md" });
+    vi.restoreAllMocks();
+
+    const logs = quiet();
+    const report = await doctorCommand(dir, { fix: true, strict: true });
+    expect(report.results.filter((r) => !r.ok).map((r) => [r.id, r.detail])).toEqual([]);
+    expect(logs.join("\n")).toContain("Readme.md badge block inserted");
+    expect((await readdir(dir)).filter((e) => /^readme/i.test(e))).toEqual(["Readme.md"]);
+    const readme = await readFile(join(dir, "Readme.md"), "utf8");
+    const block = (await detectBadges(dir, { noGitConfig: true })).markdown;
+    expect(readme).toBe(`# badge-lib\n\n${block}\n\nHello\n`);
+    const after = await runDoctor(dir);
+    expect(after.readmeBadges).toMatchObject({ status: "checked", file: "Readme.md", state: "current" });
+    expect(after.results.find((x) => x.id === "readme-badges")?.foundAt).toBe("Readme.md");
   });
 });
 

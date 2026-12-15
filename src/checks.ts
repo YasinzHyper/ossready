@@ -516,12 +516,13 @@ export const CHECK_CATALOG: readonly CheckInfo[] = [
     id: "readme-badges",
     title: "README badges",
     level: "recommended",
-    description: "The badge block in `README.md` matches what `ossready badges` would generate.",
+    description: "The badge block in the root `README.md` matches what `ossready badges` would generate.",
     fixable: "partial",
     fix: "Runs `ossready badges --write` when the GitHub owner is known; a README with only one marker is left for you to fix.",
-    looksAt: "the `ossready:badges` start and end markers in the root `README.md`",
+    looksAt:
+      "the `ossready:badges` start and end markers in the root `README.md` (any case, such as `readme.md` or `Readme.md`, or `README.markdown`)",
     group: "readme-badges",
-    runsWhen: "only when a root `README.md` exists",
+    runsWhen: "only when a root Markdown README exists",
   },
   {
     id: "managed-files",

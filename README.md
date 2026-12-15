@@ -438,7 +438,7 @@ A Code of Conduct that says "report to `conduct@example.com`", or a security pol
 
 - It warns when the markers are missing, when the block is out of date (for example after adding `codeql.yml` or a license), or when only one marker is present.
 - The GitHub owner comes from `doctor --github-owner`, then GitHub URLs in `package.json`, then the repo's own `origin` remote (the same sources as `--fix`; `git config github.user` is not used). Without an owner the expected block has only the badges that don't need one, so a fresh scaffold without an owner still passes.
-- No root `README.md` means the check is skipped, not failed. `--json` includes `readmeBadges: { "status": "checked", "state": "current" | "missing" | "outdated" | "malformed", "owner", "badges": [...], "needsOwner": [...] }` or `{ "status": "skipped", "reason": "..." }`.
+- The README is the root `README.md` in any case (`readme.md`, `Readme.md`) or `README.markdown`, so the check, `--fix` and `ossready badges --write` work on case-sensitive file systems such as GitHub Actions runners and edit that file instead of creating a second `README.md`. No root Markdown README means the check is skipped, not failed. `--json` includes `readmeBadges: { "status": "checked", "file": "README.md", "state": "current" | "missing" | "outdated" | "malformed", "owner", "badges": [...], "needsOwner": [...] }` or `{ "status": "skipped", "reason": "..." }`.
 
 ### ossready-managed files (`managed-files`)
 
@@ -598,7 +598,7 @@ ossready badges . --github-owner me --repo my-lib   # override the inferred owne
 ossready badges . --repo me/my-lib        # same, in one flag
 ```
 
-With `--write`, the block goes between `<!-- ossready:badges:start -->` and `<!-- ossready:badges:end -->` in README.md, with a blank line around the badges so it stays Prettier-formatted. If the markers aren't there yet, it is inserted right after the first `#` heading (or at the top when there is none). Only the text between the markers is ever replaced, and running `--write` again on an unchanged repo gives no diff. `ossready init` writes the same block into new projects, and `ossready doctor` checks it (`readme-badges`).
+With `--write`, the block goes between `<!-- ossready:badges:start -->` and `<!-- ossready:badges:end -->` in README.md (or the existing root `readme.md` / `Readme.md` / `README.markdown`; a new `README.md` is created only when there is none), with a blank line around the badges so it stays Prettier-formatted. If the markers aren't there yet, it is inserted right after the first `#` heading (or at the top when there is none). Only the text between the markers is ever replaced, and running `--write` again on an unchanged repo gives no diff. `ossready init` writes the same block into new projects, and `ossready doctor` checks it (`readme-badges`).
 
 The owner comes from GitHub URLs in `package.json` (`repository`, `bugs`, `homepage`), then the sources [`init`](#github-owner) uses (target `origin` remote, then the parent's, then `git config github.user`); the repo name comes from those `package.json` URLs, then the `origin` remote, then `package.json` `name` (without its scope), then the folder name. Without an owner, the CI, CodeQL, and Scorecard badges are left out and a hint suggests `--github-owner`; `--write` then exits `1` without touching README.md. ossready's own badge block above is generated this way, and `tests/badges.test.ts` checks it stays current.
 
