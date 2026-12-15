@@ -106,7 +106,7 @@ describe("ossready doctor --list", () => {
       expect(text).toContain(`${c.id} — ${c.title} [--fix: ${c.fixable}]`);
     }
     expect(text).toContain("Looks at: README.md, README, README.markdown, README.rst or README.txt");
-    expect(text).toContain("Runs only when a root README.md exists.");
+    expect(text).toContain("Runs only when a root Markdown README exists.");
     expect(text).not.toContain("`");
   });
 

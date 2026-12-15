@@ -395,10 +395,10 @@ README links resolve (recommended). Relative links and images in the README poin
 
 ### `readme-badges`
 
-README badges (recommended). The badge block in `README.md` matches what `ossready badges` would generate.
+README badges (recommended). The badge block in the root `README.md` matches what `ossready badges` would generate.
 
-- Looks at: the `ossready:badges` start and end markers in the root `README.md`
-- Runs: only when a root `README.md` exists
+- Looks at: the `ossready:badges` start and end markers in the root `README.md` (any case, such as `readme.md` or `Readme.md`, or `README.markdown`)
+- Runs: only when a root Markdown README exists
 - Fix: partial. Runs `ossready badges --write` when the GitHub owner is known; a README with only one marker is left for you to fix.
 
 ### `managed-files`

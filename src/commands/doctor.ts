@@ -30,6 +30,7 @@ import {
   BADGES_WRITE_COMMAND,
   badgeBlockState,
   detectBadges,
+  findRootReadme,
   type BadgeBlockState,
   type BadgeId,
 } from "./badges.js";
@@ -225,6 +226,8 @@ export type ReadmeLinksStatus =
 export type ReadmeBadgesStatus =
   | {
       status: "checked";
+      /** The root README that was read (`README.md`, or e.g. `readme.md` / `Readme.md`) */
+      file: string;
       /** `current` passes; `missing` (no markers), `outdated`, and `malformed` (one marker) warn */
       state: BadgeBlockState;
       /** GitHub owner the expected block was built with, when one is known */
@@ -1206,15 +1209,18 @@ export function reportContactsFindings(s: Extract<ReportContactsStatus, { status
  * repo's own origin remote: the same sources `doctor --fix` uses.
  */
 export async function checkReadmeBadges(root: string, githubOwner?: string): Promise<ReadmeBadgesStatus> {
+  const file = await findRootReadme(root);
   let text: string;
   try {
-    text = await readFile(join(root, "README.md"), "utf8");
+    if (!file) throw new Error("no README");
+    text = await readFile(join(root, file), "utf8");
   } catch {
     return { status: "skipped", reason: "no README.md" };
   }
   const detected = await detectBadges(root, { githubOwner, noGitConfig: true, noParent: true });
   return {
     status: "checked",
+    file,
     state: badgeBlockState(text, detected.markdown),
     ...(detected.owner ? { owner: detected.owner } : {}),
     badges: detected.badges.map((b) => b.id),
@@ -1224,13 +1230,14 @@ export async function checkReadmeBadges(root: string, githubOwner?: string): Pro
 
 /** Actionable reason the readme-badges check failed. */
 export function readmeBadgesDetail(status: Extract<ReadmeBadgesStatus, { status: "checked" }>): string {
+  const file = status.file;
   if (status.state === "malformed") {
-    return `README.md has only one of ${BADGES_START} / ${BADGES_END} — fix the markers by hand, then run \`ossready badges --write\`.`;
+    return `${file} has only one of ${BADGES_START} / ${BADGES_END} — fix the markers by hand, then run \`ossready badges --write\`.`;
   }
   const what =
     status.state === "missing"
-      ? `README.md has no ${BADGES_START} … ${BADGES_END} badge block`
-      : "README.md's badge block doesn't match what `ossready badges` generates";
+      ? `${file} has no ${BADGES_START} … ${BADGES_END} badge block`
+      : `${file}'s badge block doesn't match what \`ossready badges\` generates`;
   const how = status.owner
     ? "run `ossready badges --write` or `ossready doctor --fix`"
     : `run \`${BADGES_WRITE_COMMAND}\``;
@@ -1531,7 +1538,7 @@ export async function runDoctor(directory: string, options: RunDoctorOptions = {
     results.push({
       ...README_BADGES_CHECK,
       ok,
-      ...(ok ? { foundAt: "README.md" } : { detail: readmeBadgesDetail(readmeBadges) }),
+      ...(ok ? { foundAt: readmeBadges.file } : { detail: readmeBadgesDetail(readmeBadges) }),
     });
   }
 
@@ -1818,7 +1825,7 @@ export function formatDoctorReport(report: DoctorReport): string {
   const rb = report.readmeBadges;
   if (rb?.status === "checked") {
     const r = report.results.find((x) => x.group === "readme-badges");
-    lines.push("  README badges (README.md, recommended):");
+    lines.push(`  README badges (${rb.file}, recommended):`);
     if (r?.ok) {
       lines.push(
         `    ✔ ${README_BADGES_CHECK.label} (${rb.badges.length} badge${rb.badges.length === 1 ? "" : "s"}, current)`,

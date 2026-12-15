@@ -18,7 +18,13 @@ import {
   gitRemoteUrl,
   inferGithubOwnerFromGit,
 } from "../utils/github.js";
-import { BADGES_WRITE_COMMAND, detectBadges, upsertBadgeBlock, type UpsertAction } from "./badges.js";
+import {
+  BADGES_WRITE_COMMAND,
+  detectBadges,
+  findRootReadme,
+  upsertBadgeBlock,
+  type UpsertAction,
+} from "./badges.js";
 import type { DoctorReport } from "./doctor.js";
 import { linkUrl, readPackageJson, type PackageJson } from "./packageJson.js";
 
@@ -83,10 +89,11 @@ export interface FixPlan {
   /** package.json fields that would be (or were) added; existing values are never changed */
   packageJson?: { path: "package.json"; add: string[] };
   /**
-   * README.md badge block that would be (or was) written with `ossready badges`'s
-   * builder, after the other files. `action` is set once it has been written.
+   * Root README badge block that would be (or was) written with `ossready badges`'s
+   * builder, after the other files. `path` is the README's own name (`README.md`,
+   * or e.g. `readme.md`). `action` is set once it has been written.
    */
-  readmeBadges?: { path: "README.md"; action?: UpsertAction };
+  readmeBadges?: { path: string; action?: UpsertAction };
   /**
    * Stale ossready-managed files that would be (or were) updated, exactly as
    * `ossready sync --write` does (never --force, never --add-missing). Set by
@@ -525,11 +532,12 @@ export async function planFix(
     }
     if (result.group === "readme-badges") {
       const state = report.readmeBadges?.status === "checked" ? report.readmeBadges.state : undefined;
+      const readmeFile = report.readmeBadges?.status === "checked" ? report.readmeBadges.file : "README.md";
       if (state === "malformed") {
-        skipped.push({ id: result.id, reason: "README.md has only one of the ossready badge markers — fix it by hand" });
+        skipped.push({ id: result.id, reason: `${readmeFile} has only one of the ossready badge markers — fix it by hand` });
       } else if (options.githubOwner) {
         // Same as `ossready badges --write`, run after the other files are written.
-        readmeBadges = { path: "README.md" };
+        readmeBadges = { path: readmeFile };
       } else {
         skipped.push({ id: result.id, reason: `could not infer the GitHub owner — run \`${BADGES_WRITE_COMMAND}\`` });
       }
@@ -663,7 +671,8 @@ export async function applyFix(report: DoctorReport, flags: FixFlags = {}): Prom
       await writeFile(resolve(report.directory, path), content, "utf8");
     }
     if (plan.readmeBadges) {
-      const path = resolve(report.directory, "README.md");
+      const file = (await findRootReadme(report.directory)) ?? plan.readmeBadges.path;
+      const path = resolve(report.directory, file);
       try {
         const current = await readFile(path, "utf8");
         const detected = await detectBadges(report.directory, {
@@ -673,7 +682,7 @@ export async function applyFix(report: DoctorReport, flags: FixFlags = {}): Prom
         });
         const { content, action } = upsertBadgeBlock(current, detected.markdown);
         if (action !== "unchanged") await writeFile(path, content, "utf8");
-        plan.readmeBadges = { path: "README.md", action };
+        plan.readmeBadges = { path: file, action };
       } catch (err) {
         plan.readmeBadges = undefined;
         plan.skipped.push({
@@ -728,13 +737,13 @@ export function formatFixPlan(plan: FixPlan, dryRun: boolean): string {
     );
   }
   if (plan.readmeBadges) {
-    const action = plan.readmeBadges.action;
+    const { action, path } = plan.readmeBadges;
     lines.push(
       dryRun
-        ? "  Would write the README.md badge block (as `ossready badges --write`)"
+        ? `  Would write the ${path} badge block (as \`ossready badges --write\`)`
         : action === "unchanged"
-          ? "  README.md badge block already up to date"
-          : `  README.md badge block ${action ?? "written"}`,
+          ? `  ${path} badge block already up to date`
+          : `  ${path} badge block ${action ?? "written"}`,
     );
   }
   if (managedUpdates.length) {

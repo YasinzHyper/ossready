@@ -267,6 +267,9 @@ export function findingsFor(result: DoctorResult, report: DoctorReport): Finding
       });
     }
   }
+  if (result.group === "readme-badges" && report.readmeBadges?.status === "checked") {
+    return [{ message, path: report.readmeBadges.file }];
+  }
   return [{ message, path: result.scaffoldPath }];
 }
 

@@ -13,6 +13,27 @@ import { detectLicenseSpdx } from "../utils/license.js";
 export const BADGES_START = "<!-- ossready:badges:start -->";
 export const BADGES_END = "<!-- ossready:badges:end -->";
 
+/**
+ * The root Markdown README that holds the badge block: `README.md` when it
+ * exists, else the first `readme.md` / `Readme.md` / `README.markdown` (any
+ * case) in the repo root. GitHub renders any of these, and on a case-sensitive
+ * file system (Linux, GitHub Actions) `README.md` alone would miss them.
+ * Returns the file name relative to `dir`, or undefined when there is none.
+ */
+export async function findRootReadme(dir: string): Promise<string | undefined> {
+  let entries: string[];
+  try {
+    entries = (await readdir(resolve(dir), { withFileTypes: true }))
+      .filter((e) => e.isFile() || e.isSymbolicLink())
+      .map((e) => e.name);
+  } catch {
+    return undefined;
+  }
+  if (entries.includes("README.md")) return "README.md";
+  const candidates = entries.filter((e) => /^readme\.(md|markdown)$/i.test(e)).sort();
+  return candidates.find((e) => /\.md$/i.test(e)) ?? candidates[0];
+}
+
 /** The command that adds the owner-bound badges when no GitHub owner can be inferred. */
 export const BADGES_WRITE_COMMAND = "ossready badges --write --github-owner <you>";
 
@@ -395,7 +416,7 @@ export async function runBadges(dir: string, options: BadgesCommandOptions = {})
   const result = await detectBadges(dir, options);
   if (!options.write) return { result, exitCode: 0 };
   if (!result.owner) return { result, exitCode: 1 };
-  const path = join(resolve(dir), "README.md");
+  const path = join(resolve(dir), (await findRootReadme(dir)) ?? "README.md");
   let current = "";
   try {
     current = await readFile(path, "utf8");
@@ -439,7 +460,7 @@ export async function badgesCommand(dir: string, options: BadgesCommandOptions =
           : options.dryRun
             ? `would be ${readme.action} (dry run, nothing written)`
             : readme.action;
-      console.log(`README.md badge block ${verb}: ${readme.path}`);
+      console.log(`${basename(readme.path)} badge block ${verb}: ${readme.path}`);
       if (options.dryRun && readme.action !== "unchanged") console.log(result.markdown);
     }
   }

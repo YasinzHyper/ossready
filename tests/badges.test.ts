@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,6 +7,7 @@ import {
   BADGES_END,
   BADGES_START,
   detectBadges,
+  findRootReadme,
   githubRepoFromUrl,
   renderBadgeBlock,
   runBadges,
@@ -242,6 +243,40 @@ describe("runBadges --write", () => {
     const out = await runBadges(dir, { ...opts, githubOwner: "octo", write: true, dryRun: true });
     expect(out.readme).toMatchObject({ action: "inserted", written: false });
     expect(await readFile(join(dir, "README.md"), "utf8")).toBe("# demo\n");
+  });
+});
+
+describe("findRootReadme", () => {
+  it("prefers README.md, else a root Markdown README in any case", async () => {
+    expect(await findRootReadme(dir)).toBeUndefined();
+    expect(await findRootReadme(join(dir, "missing"))).toBeUndefined();
+    await put("README.rst", "demo\n");
+    await put("docs/README.md", "# docs\n");
+    await mkdir(join(dir, "readme.markdown.d"));
+    expect(await findRootReadme(dir)).toBeUndefined();
+    await put("Readme.markdown", "# demo\n");
+    expect(await findRootReadme(dir)).toBe("Readme.markdown");
+    await put("readme.md", "# demo\n");
+    expect(await findRootReadme(dir)).toBe("readme.md");
+    await put("README.md", "# demo\n");
+    expect(await findRootReadme(dir)).toBe("README.md");
+  });
+});
+
+describe("runBadges --write with a lowercase readme.md", () => {
+  it("edits readme.md / Readme.md instead of creating a second README.md", async () => {
+    for (const name of ["readme.md", "Readme.md"]) {
+      await rm(dir, { recursive: true, force: true });
+      await mkdir(dir, { recursive: true });
+      await fullRepo();
+      await put(name, "# demo\n\nHello\n");
+      const out = await runBadges(dir, { ...opts, githubOwner: "octo", write: true });
+      expect(out.readme).toMatchObject({ path: join(dir, name), action: "inserted", written: true });
+      expect((await readdir(dir)).filter((e) => /^readme/i.test(e))).toEqual([name]);
+      const text = await readFile(join(dir, name), "utf8");
+      expect(text).toContain(BADGES_START);
+      expect(text).toContain("Hello");
+    }
   });
 });
 
