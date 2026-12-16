@@ -7,8 +7,13 @@ import { dirname, join } from "node:path";
  * `ossready doctor --fix`.
  */
 
-/** Light GitHub login/org check: letters, digits, hyphen; 1–39 chars; no leading/trailing hyphen */
-export const GITHUB_OWNER_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/;
+/**
+ * Light GitHub login/org check: letters, digits and hyphens, 1–39 characters,
+ * starting with a letter or digit. GitHub no longer lets new accounts end with
+ * a hyphen or use `--`, but older accounts keep such names (`Qix-`, a chalk and
+ * debug maintainer), so those are accepted rather than reported as invalid.
+ */
+export const GITHUB_OWNER_RE = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 
 /**
  * The GitHub repository name for a package name: the name without its npm

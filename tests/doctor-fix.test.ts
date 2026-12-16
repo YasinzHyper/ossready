@@ -60,6 +60,9 @@ describe("ossready doctor --fix", () => {
     expect(githubOwnerFromUrl("git@github.com:some-org/repo.git")).toBe("some-org");
     expect(githubOwnerFromUrl("github:octo/thing")).toBe("octo");
     expect(githubOwnerFromUrl("https://gitlab.com/a/b")).toBeUndefined();
+    // Older GitHub accounts can end with a hyphen (github.com/Qix-).
+    expect(githubOwnerFromUrl("https://github.com/Qix-/color-convert.git")).toBe("Qix-");
+    expect(githubOwnerFromUrl("https://github.com/-bad/repo")).toBeUndefined();
     expect(scaffoldLicense("MIT")).toBe("mit");
     expect(scaffoldLicense("Apache-2.0")).toBe("apache-2.0");
     expect(scaffoldLicense("GPL-3.0")).toBeUndefined();
