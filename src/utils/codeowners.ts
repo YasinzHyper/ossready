@@ -29,7 +29,7 @@ export interface CodeownersAnalysis {
   problems: CodeownersProblem[];
 }
 
-/** `@user`: GitHub usernames are letters, digits and single hyphens, up to 39 characters. */
+/** `@user`: letters, digits and hyphens, up to 39 characters (older accounts may end with `-`). */
 const USER_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 /** `@org/team-slug` */
 const TEAM_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9][A-Za-z0-9._-]*$/;

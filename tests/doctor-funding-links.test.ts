@@ -81,6 +81,17 @@ describe("analyzeFunding", () => {
     expect(analyzeFunding("github:\npatreon: ''\n")).toEqual({ entries: 2, platforms: [], problems: [] });
   });
 
+  it("accepts older GitHub usernames that end with a hyphen or contain --", () => {
+    const a = analyzeFunding("github: [sindresorhus, Qix-, old--name]");
+    expect(a.problems).toEqual([]);
+    expect(a.platforms).toEqual(["github"]);
+    const bad = analyzeFunding("github: [-leading, " + "a".repeat(40) + "]");
+    expect(bad.problems.map((p) => [p.kind, p.value])).toEqual([
+      ["invalid-username", "-leading"],
+      ["invalid-username", "a".repeat(40)],
+    ]);
+  });
+
   it("reports each problem with its line, in file order", () => {
     const text = [
       "github: [@octocat, ok-user, YOUR_GITHUB_USERNAME]",

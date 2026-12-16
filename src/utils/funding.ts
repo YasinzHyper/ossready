@@ -160,7 +160,7 @@ function valueProblem(platform: string, value: string): Pick<FundingProblem, "ki
   if (platform === "github" && !GITHUB_OWNER_RE.test(value)) {
     return {
       kind: "invalid-username",
-      reason: "is not a GitHub username (letters, digits and single hyphens, up to 39 characters, no `@`)",
+      reason: "is not a GitHub username (letters, digits and hyphens, up to 39 characters, starting with a letter or digit, no `@`)",
     };
   }
   if (platform === "custom" && !/^https?:\/\/[^\s/]+\.[^\s]+$/i.test(value)) {
