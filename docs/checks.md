@@ -117,7 +117,7 @@ Pull request template (required). A pull request template that asks for context,
 
 CI workflow (required). A GitHub Actions workflow that runs on every push or pull request.
 
-- Looks at: the contents of `.github/workflows/*.yml` and `*.yaml`: a `push` or `pull_request` trigger
+- Looks at: the contents of `.github/workflows/*.yml` and `*.yaml`: a `pull_request` trigger, or a `push` trigger that is not limited to tags, under `on:`, in a workflow that does more than scan (CodeQL-, Scorecard- or Dependency Review-only workflows and tag-only release workflows do not count)
 - Runs: always
 - Fix: yes. Writes `.github/workflows/ci.yml`; review it before pushing, since it runs the lint, format:check, test and build scripts.
 
