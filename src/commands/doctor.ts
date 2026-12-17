@@ -394,15 +394,16 @@ function anyFileIn(dir: string, pattern: RegExp): Matcher {
   };
 }
 
-/** A GitHub Actions workflow whose contents match `pattern`. */
-function workflowContaining(pattern: RegExp): Matcher {
+/** A GitHub Actions workflow whose contents match `pattern` (a regex or a predicate). */
+function workflowContaining(pattern: RegExp | ((text: string) => boolean)): Matcher {
+  const test = typeof pattern === "function" ? pattern : (text: string) => pattern.test(text);
   return async (root) => {
     const dir = WORKFLOWS_DIR;
     const entries = await listFiles(join(root, dir));
     for (const entry of entries.filter((e) => /\.ya?ml$/i.test(e)).sort()) {
       try {
         const text = await readFile(join(root, dir, entry), "utf8");
-        if (pattern.test(text)) return `${dir}/${entry}`;
+        if (test(text)) return `${dir}/${entry}`;
       } catch {
         // unreadable file — ignore
       }
@@ -491,7 +492,7 @@ const CHECKS: CheckDef[] = [
     ...catalogued("ci"),
     scaffoldPath: ".github/workflows/ci.yml",
     hint: "Run tests on every push and pull request.",
-    match: workflowContaining(/^\s*(pull_request|push)\s*:|^\s*on\s*:\s*\[?.*\b(pull_request|push)\b/m),
+    match: workflowContaining(isCiWorkflow),
   },
   {
     ...catalogued("support"),
@@ -851,6 +852,98 @@ export function findScriptInjections(text: string): Omit<WorkflowInjectionFindin
     scan(value, i + 1, key);
   });
   return out;
+}
+
+/** Events that make a workflow run on every push or pull request. */
+const CI_TRIGGERS: readonly string[] = ["push", "pull_request"];
+
+/**
+ * Actions that scan, report on or tidy a repository without building or
+ * testing it. A workflow made only of these (CodeQL, Scorecard and friends)
+ * still runs on `push` / `pull_request`, but it is not CI.
+ */
+const NON_CI_ACTIONS: readonly RegExp[] = [
+  /^actions\/checkout$/,
+  /^actions\/(?:upload|download)-artifact$/,
+  /^actions\/dependency-review-action$/,
+  /^actions\/stale$/,
+  /^dessant\/lock-threads$/,
+  /^github\/codeql-action(?:\/[\w-]+)?$/,
+  /^ossf\/scorecard-action$/,
+];
+
+/**
+ * True when a workflow's `on: push:` filters on `tags` / `tags-ignore` but not
+ * on `branches` / `branches-ignore`. GitHub then runs it for tag pushes only,
+ * never for commits (`paths` filters do not change that), like the release workflow `ossready
+ * init` writes. Reads the block form (`push:` with indented filter keys) and a
+ * one-line flow map (`push: { tags: [v*] }`). Line-based, no YAML parser. Pure.
+ */
+export function pushRunsOnlyOnTags(text: string): boolean {
+  const lines = text.split(/\r?\n/);
+  const onIndex = lines.findIndex((raw) => /^(?:on|"on"|'on'|true):\s*(?:#.*)?$/.test(raw));
+  if (onIndex < 0) return false;
+  let eventIndent = -1;
+  for (let i = onIndex + 1; i < lines.length; i++) {
+    const raw = lines[i]!;
+    if (/^\s*(#|$)/.test(raw)) continue;
+    const indent = /^ */.exec(raw)![0].length;
+    if (indent === 0) break;
+    if (eventIndent < 0) eventIndent = indent;
+    if (indent !== eventIndent) continue;
+    const k = yamlKey(raw);
+    if (!k || k.key !== "push") continue;
+    const inline = stripComment(raw.slice(raw.indexOf(":") + 1));
+    const filters: string[] = [];
+    if (inline.startsWith("{")) {
+      for (const km of inline.matchAll(/(?:^\{|,)\s*("[^"]*"|'[^']*'|[\w-]+)\s*:/g)) filters.push(unquote(km[1]!));
+    } else if (!inline) {
+      let filterIndent = -1;
+      for (let j = i + 1; j < lines.length; j++) {
+        const child = lines[j]!;
+        if (/^\s*(#|$)/.test(child)) continue;
+        const childIndent = /^ */.exec(child)![0].length;
+        if (childIndent <= eventIndent) break;
+        if (filterIndent < 0) filterIndent = childIndent;
+        if (childIndent !== filterIndent) continue;
+        const ck = yamlKey(child);
+        if (ck) filters.push(ck.key);
+      }
+    }
+    return (
+      filters.some((f) => f === "tags" || f === "tags-ignore") &&
+      !filters.some((f) => f === "branches" || f === "branches-ignore")
+    );
+  }
+  return false;
+}
+
+/**
+ * True when a workflow counts as CI for the `ci` check: its top-level `on:`
+ * lists `pull_request`, or `push` for commits rather than only tags (a `push:`
+ * key elsewhere, such as the `with:` input of `docker/build-push-action`, does
+ * not count), and it does more than
+ * scan the repository. A workflow with no `run:` step, no local, Docker or
+ * reusable-workflow `uses:`, and only actions from `NON_CI_ACTIONS` (such as
+ * the CodeQL and Scorecard workflows `ossready init` writes) is not CI.
+ * Line-based, no YAML parser. Pure.
+ */
+export function isCiWorkflow(text: string): boolean {
+  const triggers = workflowTriggers(text).filter(
+    (t) => CI_TRIGGERS.includes(t) && !(t === "push" && pushRunsOnlyOnTags(text)),
+  );
+  if (triggers.length === 0) return false;
+  const lines = text.split(/\r?\n/);
+  if (lines.some((raw) => /^\s*(?:-\s+)?(?:run|"run"|'run'):(?:\s|$)/.test(raw))) return true;
+  const uses = lines
+    .map((raw) => /^\s*(?:-\s+)?(?:uses|"uses"|'uses'):\s*["']?([^\s"'#]+)/.exec(raw)?.[1])
+    .filter((u): u is string => u !== undefined);
+  if (uses.length === 0) return true;
+  return uses.some((u) => {
+    const at = u.lastIndexOf("@");
+    const action = (at > 0 ? u.slice(0, at) : u).toLowerCase();
+    return !NON_CI_ACTIONS.some((re) => re.test(action));
+  });
 }
 
 /** Triggers that run with the base repository's secrets and a write-capable token, even for fork pull requests. */
