@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
-import { readFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { lstat, readFile, stat } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
 
 /**
  * GitHub owner inference shared by `ossready init` (and its prompt defaults) and
@@ -45,18 +45,86 @@ export function githubRepoFromUrl(url: string): { owner: string; repo: string } 
   return owner && repo && GITHUB_OWNER_RE.test(owner) ? { owner, repo } : undefined;
 }
 
-/**
- * Every remote URL in `<root>/.git/config`, in file order (`origin`,
- * `upstream`, ...). Empty when `root` has no `.git` directory (not a repo, or a
- * worktree / submodule whose `.git` is a file).
- */
-export async function gitRemoteUrls(root: string): Promise<{ name: string; url: string }[]> {
-  let config: string;
+interface GitConfigLocation {
+  /** The directory that contains the nearest .git */
+  root: string;
+  config?: string;
+}
+
+async function readGitConfigAt(root: string): Promise<GitConfigLocation | undefined> {
+  const dotGit = join(root, ".git");
+  let info;
   try {
-    config = await readFile(join(root, ".git", "config"), "utf8");
-  } catch {
-    return [];
+    info = await lstat(dotGit);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") return undefined;
+    return { root };
   }
+  if (info.isSymbolicLink()) {
+    try {
+      info = await stat(dotGit);
+    } catch {
+      return { root };
+    }
+  }
+  try {
+    let gitDir = dotGit;
+    if (info.isFile()) {
+      // Linked worktrees, submodules and --separate-git-dir checkouts use a .git file.
+      const pointer = await readFile(dotGit, "utf8");
+      const match = pointer.match(/^gitdir: ([^\r\n]+)(?:\r?\n|$)/);
+      if (!match?.[1]) return { root };
+      gitDir = resolve(root, match[1]);
+    } else if (!info.isDirectory()) {
+      return { root };
+    }
+
+    // A linked worktree keeps shared settings, including remotes, in the common directory.
+    let commonDir = gitDir;
+    try {
+      const common = (await readFile(join(gitDir, "commondir"), "utf8")).replace(/\r?\n$/, "");
+      if (common) commonDir = resolve(gitDir, common);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") return { root };
+    }
+    return { root, config: await readFile(join(commonDir, "config"), "utf8") };
+  } catch {
+    return { root };
+  }
+}
+
+/**
+ * Find the nearest Git repository containing `dir`. Stop at the first .git,
+ * even when it has no remotes, so a nested repository never inherits the
+ * remotes of an outer one.
+ */
+async function findGitConfig(
+  dir: string,
+  options: { ancestors?: boolean } = {},
+): Promise<GitConfigLocation | undefined> {
+  let current = resolve(dir);
+  while (true) {
+    const found = await readGitConfigAt(current);
+    if (found) return found;
+    if (options.ancestors === false) return undefined;
+    const parent = dirname(current);
+    if (parent === current) return undefined;
+    current = parent;
+  }
+}
+
+/**
+ * Every remote URL in the Git config of the nearest repository containing
+ * `root`, in file order (`origin`, `upstream`, ...). Follows the .git file of
+ * linked worktrees and submodules. Empty when there is no repository.
+ */
+export async function gitRemoteUrls(
+  root: string,
+  options: { ancestors?: boolean } = {},
+): Promise<{ name: string; url: string }[]> {
+  const config = (await findGitConfig(root, options))?.config;
+  if (config === undefined) return [];
   const remotes: { name: string; url: string }[] = [];
   for (const section of config.split(/^\s*\[/m)) {
     const name = section.match(/^remote\s+"([^"]+)"\s*\]/)?.[1];
@@ -66,15 +134,15 @@ export async function gitRemoteUrls(root: string): Promise<{ name: string; url: 
   return remotes;
 }
 
-/** URL of the `origin` remote in `<root>/.git/config`, if any. */
+function originFromConfig(config: string | undefined): string | undefined {
+  if (config === undefined) return undefined;
+  const section = config.split(/^\[/m).find((s) => s.startsWith('remote "origin"'));
+  return section?.match(/^\s*url\s*=\s*(.+)$/m)?.[1]?.trim() || undefined;
+}
+
+/** URL of the `origin` remote of the nearest repository containing `root`, if any. */
 export async function gitRemoteUrl(root: string): Promise<string | undefined> {
-  try {
-    const config = await readFile(join(root, ".git", "config"), "utf8");
-    const section = config.split(/^\[/m).find((s) => s.startsWith('remote "origin"'));
-    return section?.match(/^\s*url\s*=\s*(.+)$/m)?.[1]?.trim() || undefined;
-  } catch {
-    return undefined;
-  }
+  return originFromConfig((await findGitConfig(root))?.config);
 }
 
 /** `git config --global github.user`, when git is installed and the value is a valid owner. */
@@ -107,30 +175,35 @@ export interface InferredGithubOwner {
 }
 
 export interface InferGithubOwnerOptions {
-  /** Also look at the parent directory's `origin` remote (init into a new subfolder) */
+  /** Retained for compatibility; every command now reads the enclosing Git repository */
   parent?: boolean;
   /** Fall back to `git config --global github.user` */
   gitConfig?: boolean;
 }
 
 /**
- * Infer a GitHub owner from git: the directory's `origin` remote (github.com
- * https or ssh URLs), optionally the parent's, then optionally `github.user`.
+ * Infer a GitHub owner from git: the `origin` remote (github.com
+ * https or ssh URLs) of the directory's repository or an enclosing repository,
+ * then optionally `github.user`.
  */
 export async function inferGithubOwnerFromGit(
   dir: string,
   options: InferGithubOwnerOptions = {},
 ): Promise<InferredGithubOwner | undefined> {
-  const dirs: { path: string; source: string }[] = [{ path: dir, source: "the origin git remote" }];
-  const parent = dirname(dir);
-  if (options.parent && parent !== dir) {
-    dirs.push({ path: parent, source: "the parent directory's origin git remote" });
+  const found = await findGitConfig(dir);
+  const url = originFromConfig(found?.config);
+  const owner = url ? githubOwnerFromUrl(url) : undefined;
+  if (found && owner) {
+    const target = resolve(dir);
+    const source =
+      found.root === target
+        ? "the origin git remote"
+        : found.root === dirname(target)
+          ? "the parent directory's origin git remote"
+          : "the enclosing repository's origin git remote";
+    return { owner, source };
   }
-  for (const { path, source } of dirs) {
-    const url = await gitRemoteUrl(path);
-    const owner = url ? githubOwnerFromUrl(url) : undefined;
-    if (owner) return { owner, source };
-  }
+
   if (options.gitConfig) {
     const user = await githubUserFromGitConfig();
     if (user) return { owner: user, source: "git config github.user" };

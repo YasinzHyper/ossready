@@ -178,11 +178,12 @@ With a GitHub owner, the scaffolded README CI / CodeQL / Scorecard badges, `pack
 
 When `--github-owner` is omitted (including with `--yes`), `ossready init` tries to infer it, in this order, and prints where it came from:
 
-1. the target folder's `origin` git remote (`https://github.com/<owner>/…` or `git@github.com:<owner>/…`),
-2. the parent folder's `origin` remote (handy for `ossready init my-lib` inside a clone),
-3. `git config --global github.user`.
+1. the `origin` git remote of the target folder, or of the nearest Git repository containing it (`https://github.com/<owner>/…` or `git@github.com:<owner>/…`), including a package at any depth in a monorepo (such as `ossready init packages/new-lib`),
+2. `git config --global github.user`.
 
-The same helper powers the interactive prompt's default, `ossready badges`, and `ossready doctor --fix` (which only looks at `package.json` links and the repo's own remote). Pass `--github-owner` to override it.
+Every command that reads Git remotes (`init`, `doctor`, `doctor --fix`, `badges` and `sync`) follows the `.git` file of linked worktrees, submodules and checkouts created with `git init --separate-git-dir`. The nearest repository wins: a nested repository or submodule without remotes does not inherit those of the repository around it. `doctor`'s `pkg-links` check compares `package.json` links with remotes when the audited folder itself is a repository root, worktree or submodule; it does not compare a subfolder with the enclosing repository, because `init` scaffolds a subfolder project under its own name.
+
+The same helper powers the interactive prompt's default, `ossready badges`, `ossready sync` and `ossready doctor --fix` (which looks at `package.json` links before the repo's own remote and does not use `git config github.user`). Pass `--github-owner` to override it.
 
 When no owner is given or found, the README badge block has only the npm and license badges, the familiar `OWNER` placeholders remain elsewhere (FUNDING.yml keeps `github` commented, which `doctor --strict` flags as `funding-links`; CITATION.cff comments the URL fields), and `package.json` has no `repository` / `bugs` / `homepage`, so `doctor --strict` flags `pkg-links`. init's next steps say so, and you can add the links and the remaining badges at any time from the project folder:
 
@@ -600,7 +601,7 @@ ossready badges . --repo me/my-lib        # same, in one flag
 
 With `--write`, the block goes between `<!-- ossready:badges:start -->` and `<!-- ossready:badges:end -->` in README.md (or the existing root `readme.md` / `Readme.md` / `README.markdown`; a new `README.md` is created only when there is none), with a blank line around the badges so it stays Prettier-formatted. If the markers aren't there yet, it is inserted right after the first `#` heading (or at the top when there is none). Only the text between the markers is ever replaced, and running `--write` again on an unchanged repo gives no diff. `ossready init` writes the same block into new projects, and `ossready doctor` checks it (`readme-badges`).
 
-The owner comes from GitHub URLs in `package.json` (`repository`, `bugs`, `homepage`), then the sources [`init`](#github-owner) uses (target `origin` remote, then the parent's, then `git config github.user`); the repo name comes from those `package.json` URLs, then the `origin` remote, then `package.json` `name` (without its scope), then the folder name. Without an owner, the CI, CodeQL, and Scorecard badges are left out and a hint suggests `--github-owner`; `--write` then exits `1` without touching README.md. ossready's own badge block above is generated this way, and `tests/badges.test.ts` checks it stays current.
+The owner comes from GitHub URLs in `package.json` (`repository`, `bugs`, `homepage`), then the sources [`init`](#github-owner) uses (`origin` remote of the nearest Git repository, then `git config github.user`); the repo name comes from those `package.json` URLs, then the `origin` remote, then `package.json` `name` (without its scope), then the folder name. Without an owner, the CI, CodeQL, and Scorecard badges are left out and a hint suggests `--github-owner`; `--write` then exits `1` without touching README.md. ossready's own badge block above is generated this way, and `tests/badges.test.ts` checks it stays current.
 
 ## Examples
 
