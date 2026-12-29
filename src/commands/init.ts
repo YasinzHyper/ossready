@@ -106,8 +106,8 @@ export async function initCommand(
     }
     githubOwner = trimmed;
   } else {
-    // Same inference as `doctor --fix` (origin remote), plus the parent folder's
-    // remote and `git config github.user`, since a new project has no remote yet.
+    // Same inference as `doctor --fix` (origin remote of the nearest repository),
+    // plus `git config github.user`, since a new project has no remote yet.
     const inferred = await inferGithubOwnerFromGit(targetDir, { parent: true, gitConfig: true });
     if (inferred) {
       githubOwner = inferred.owner;

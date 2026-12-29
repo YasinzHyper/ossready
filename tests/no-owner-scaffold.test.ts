@@ -235,20 +235,30 @@ describe("ossready init infers the GitHub owner", () => {
 });
 
 describe("inferGithubOwnerFromGit (shared by init and doctor --fix)", () => {
-  it("reads only the directory itself unless asked to look further", async () => {
+  it("reads the enclosing repository's remote at any depth before github.user", async () => {
     await isolateGitConfig("[github]\n\tuser = cfg-user\n");
     const parent = await tempDir();
     await put(parent, ".git/config", remote("https://github.com/parent-owner/x.git"));
     const child = join(parent, "child");
     await mkdir(child);
 
-    expect(await inferGithubOwnerFromGit(child)).toBeUndefined();
-    expect(await inferGithubOwnerFromGit(child, { parent: true })).toEqual({
+    const parentOwner = {
       owner: "parent-owner",
       source: "the parent directory's origin git remote",
+    };
+    expect(await inferGithubOwnerFromGit(child)).toEqual(parentOwner);
+    expect(await inferGithubOwnerFromGit(child, { parent: true })).toEqual(parentOwner);
+    expect(await inferGithubOwnerFromGit(join(child, "grandchild"), { parent: true })).toEqual({
+      owner: "parent-owner",
+      source: "the enclosing repository's origin git remote",
     });
-    expect(await inferGithubOwnerFromGit(join(child, "grandchild"), { parent: true })).toBeUndefined();
     expect(await inferGithubOwnerFromGit(join(child, "grandchild"), { parent: true, gitConfig: true })).toEqual({
+      owner: "parent-owner",
+      source: "the enclosing repository's origin git remote",
+    });
+    const outside = await tempDir();
+    expect(await inferGithubOwnerFromGit(outside)).toBeUndefined();
+    expect(await inferGithubOwnerFromGit(outside, { gitConfig: true })).toEqual({
       owner: "cfg-user",
       source: "git config github.user",
     });

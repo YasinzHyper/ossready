@@ -54,7 +54,7 @@ export interface BadgesOptions {
   repo?: string;
   /** Skip `git config --global github.user` (tests, doctor) */
   noGitConfig?: boolean;
-  /** Skip the parent directory's origin remote (doctor: same sources as `doctor --fix`) */
+  /** Retained for compatibility; every command now reads the enclosing Git repository */
   noParent?: boolean;
 }
 
@@ -255,8 +255,8 @@ export function buildBadges(facts: BadgeFacts): { badges: Badge[]; needsOwner: B
 
 /**
  * Detect which badges apply to `dir` and build their Markdown. Read-only.
- * Owner: flags, then GitHub URLs in package.json, then the origin remote, the
- * parent's origin remote, and `git config github.user` (the last two optional).
+ * Owner: flags, then GitHub URLs in package.json, then the origin remote (or that
+ * of the enclosing repository) and `git config github.user` (optional).
  */
 export async function detectBadges(dir: string, options: BadgesOptions = {}): Promise<BadgesResult> {
   const root = resolve(dir);

@@ -164,9 +164,11 @@ function githubSlug(r: { owner: string; repo: string }): string {
  * `repository`, `bugs` and `homepage` that point at a different GitHub
  * repository than the git remotes, or than each other (a package.json copied
  * from a template or another project, or a repo that moved). Only github.com
- * URLs are compared; a remote that is not on github.com, or no `.git`
- * directory, skips the remote comparison. Any GitHub remote may match, so a
- * fork clone whose `upstream` is the real repo passes.
+ * URLs are compared; a remote that is not on github.com, or no `.git`,
+ * skips the remote comparison. A `.git` file (linked worktree or submodule)
+ * is followed. Only the audited directory's own repository is compared, so a
+ * project scaffolded into a subfolder of another repository keeps passing.
+ * Any GitHub remote may match, so a fork clone whose `upstream` is the real repo passes.
  */
 async function linksMismatch(root: string, pkg: PackageJson): Promise<string[]> {
   const repoUrl = linkUrl(pkg.repository);
@@ -174,7 +176,7 @@ async function linksMismatch(root: string, pkg: PackageJson): Promise<string[]> 
   if (!repo) return [];
   const problems: string[] = [];
 
-  const remotes = (await gitRemoteUrls(root))
+  const remotes = (await gitRemoteUrls(root, { ancestors: false }))
     .map((r) => ({ name: r.name, hit: githubRepoFromUrl(r.url) }))
     .filter((r): r is { name: string; hit: { owner: string; repo: string } } => Boolean(r.hit));
   if (remotes.length && !remotes.some((r) => sameGithubRepo(r.hit, repo))) {

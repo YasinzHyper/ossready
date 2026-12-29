@@ -150,7 +150,7 @@ async function detectPackageManager(
 /**
  * Defaults offered by the prompt, inferred from the target directory (its
  * package.json, lockfiles) and, for the GitHub owner, the same git inference
- * `ossready init` uses: the target's or parent's origin remote, then `github.user`.
+ * `ossready init` uses: the nearest Git repository's origin remote, then `github.user`.
  */
 export async function inferPromptDefaults(
   targetDir: string,
