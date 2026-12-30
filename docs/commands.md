@@ -29,7 +29,7 @@ Options:
 - `--github-owner <owner>`: GitHub username or org for README badges, URLs, CODEOWNERS, FUNDING.yml, CITATION.cff, SUPPORT.md, and SECURITY.md
 - `-y, --yes`: Skip interactive prompts and use defaults for omitted options
 - `--force`: Overwrite existing files
-- `--dry-run`: Print planned files without writing
+- `--dry-run`: Preview planned files and check the target without writing
 - `--git`: Run git init (default branch main) after writing; skipped when already inside a git repository
 
 Examples:
