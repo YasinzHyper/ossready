@@ -8,10 +8,10 @@ import { assertValidEmail, normalizeOptionalEmail } from "../utils/email.js";
 import { npmNameProblem, suggestNpmName } from "../utils/npmName.js";
 import {
   ensureDir,
-  isDirectoryEmpty,
   pathExists,
   writeFileSafe,
 } from "../utils/fs.js";
+import { checkInitDirectory, checkInitFiles } from "../utils/initTarget.js";
 import {
   ADD_LINKS_COMMAND,
   GITHUB_OWNER_RE,
@@ -119,18 +119,9 @@ export async function initCommand(
     ? `  GitHub owner: ${githubOwner} (inferred from ${ownerSource}; pass --github-owner to override)\n`
     : "";
 
-  if (!dryRun) {
-    if (await pathExists(targetDir)) {
-      const empty = await isDirectoryEmpty(targetDir);
-      if (!empty && !force) {
-        throw new Error(
-          `Directory "${targetDir}" is not empty. Use --force to overwrite existing files, or choose an empty directory.`,
-        );
-      }
-    } else {
-      await ensureDir(targetDir);
-    }
-  }
+  // Read-only checks for both modes; the directory is created only after every
+  // option and scaffold path has been validated.
+  await checkInitDirectory(targetDir, force);
 
   const author = flags.author?.trim();
   let copyrightHolder = name === "." ? "Copyright holders" : name;
@@ -167,6 +158,7 @@ export async function initCommand(
   };
 
   const files = buildScaffoldFiles(opts);
+  const existingFiles = await checkInitFiles(targetDir, files);
 
   const noOwnerNote = githubOwner
     ? ""
@@ -184,9 +176,19 @@ Fill all of these in later, from the project folder, with:
   if (dryRun) {
     console.log(`\n✔ Dry run for "${name}" → ${targetDir}\n`);
     if (ownerNote) console.log(ownerNote);
-    console.log(`  Would write (${files.length}):`);
-    for (const file of files) {
-      console.log(`    + ${file.path}`);
+    const toOverwrite = force ? files.filter((file) => existingFiles.has(file.path)) : [];
+    const toWrite = files.filter((file) => !toOverwrite.includes(file));
+    if (toWrite.length > 0 || toOverwrite.length === 0) {
+      console.log(`  Would write (${toWrite.length}):`);
+      for (const file of toWrite) {
+        console.log(`    + ${file.path}`);
+      }
+    }
+    if (toOverwrite.length > 0) {
+      console.log(`  Would overwrite (${toOverwrite.length}):`);
+      for (const file of toOverwrite) {
+        console.log(`    ~ ${file.path}`);
+      }
     }
     if (flags.git) {
       const root = await gitWorkTreeRoot(await nearestExistingDir(targetDir));
@@ -200,6 +202,8 @@ Fill all of these in later, from the project folder, with:
     if (noOwnerNote) console.log(noOwnerNote);
     return;
   }
+
+  await ensureDir(targetDir);
 
   const created: string[] = [];
   const overwritten: string[] = [];

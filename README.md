@@ -161,12 +161,18 @@ Prompts only appear when stdin and stdout are both terminals, the `CI` environme
 | `--github-owner <owner>` | inferred from git (see below) | GitHub username or org for the README CI / CodeQL / Scorecard badges, `package.json` links, CODEOWNERS, FUNDING.yml, CITATION.cff, SUPPORT.md, and SECURITY.md |
 | `-y`, `--yes` | off | Skip interactive prompts and use defaults for omitted options |
 | `--force` | off | Overwrite existing files |
-| `--dry-run` | off | Print planned files without writing |
+| `--dry-run` | off | Preview planned files and check the target without writing |
 | `--git` | off | Run `git init` with default branch `main` after writing (skipped inside an existing git repository) |
 
 When `--author` is omitted, the LICENSE copyright holder defaults to the project name (with the existing special-case for scaffolding into `.` without `--name`), CITATION.cff uses a placeholder Anonymous author entry, and `package.json` has no `author` field (the project name is not written as a person). With `--author`, `package.json` gets `"author": "<name>"`, so npm shows it on the package page and a later `ossready doctor --fix` or interactive `ossready init` in the same folder picks the same name back up.
 
 With `--license apache-2.0`, LICENSE is the full [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0.txt) text (as section 4(a) of the license requires, and as GitHub needs to detect it), with the appendix's copyright line filled in as `Copyright <year> <holder>`. With `mit` it is the standard MIT text with `Copyright (c) <year> <holder>`.
+
+### Existing directories and previews
+
+`ossready init` refuses a non-empty target directory unless `--force` is passed. To add missing files to an existing project without overwriting its files, use `ossready doctor <directory> --fix`. `--dry-run` performs the same checks as a real run and exits with the same error when the target cannot be scaffolded. With `--force --dry-run`, existing scaffold files are listed separately under **Would overwrite**, so you can see what would be replaced before running the command.
+
+Before creating any directories or files, `init` checks the target path and every scaffold path. A target that is a file, a parent path that is a file, a file where a directory such as `.github/` is needed, or a directory where a file such as `package.json` is needed stops the command with an error naming the conflict. Nothing is written, and invalid email addresses no longer leave an empty target directory behind.
 
 ### README badges
 

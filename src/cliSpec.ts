@@ -53,7 +53,7 @@ export const COMMANDS: readonly CommandSpec[] = [
         default: false,
       },
       { flags: "--force", description: "Overwrite existing files", default: false },
-      { flags: "--dry-run", description: "Print planned files without writing", default: false },
+      { flags: "--dry-run", description: "Preview planned files and check the target without writing", default: false },
       {
         flags: "--git",
         description:
