@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -148,6 +149,8 @@ describe("runDoctor --check / --skip", () => {
     const dir = await makeTempDir();
     vi.spyOn(console, "log").mockImplementation(() => {});
     await initCommand(dir, { name: "filter-lib", githubOwner: "YasinzHyper" });
+    // Every check applies, including the ones that need a git repository.
+    execFileSync("git", ["init", "--quiet"], { cwd: dir });
     // Drop two recommended checks that a scaffold still passes — score stays full on the rest.
     const report = await runDoctor(dir, { skip: ["funding", "citation"] });
     expect(report.filter?.skip).toEqual(["funding", "citation"]);
@@ -203,11 +206,11 @@ describe("runDoctor --check / --skip", () => {
     await put(dir, "README.md", "# hi\n");
     const report = await runDoctor(dir, { check: "readme", skip: undefined });
     const plain = formatDoctorReport(report);
-    expect(plain).toContain("Filter: --check readme (1 of 44 checks)");
+    expect(plain).toContain("Filter: --check readme (1 of 45 checks)");
     expect(plain).toContain("Score: 1/1 checks passed");
     expect(plain).not.toMatch(/Required:\n\n/);
     const md = formatDoctorMarkdown(report);
-    expect(md).toContain("Filter: `--check readme` (1 of 44 checks).");
+    expect(md).toContain("Filter: `--check readme` (1 of 45 checks).");
     expect(md).toContain("| ✅ | README (`readme`) |");
   });
 

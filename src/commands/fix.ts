@@ -509,6 +509,14 @@ export async function planFix(
       skipped.push({ id: result.id, reason: `create the missing files or fix the README links: ${result.detail ?? result.hint}` });
       continue;
     }
+    if (result.id === "tracked-files") {
+      // Report-only: changing the git index and rotating secrets is the maintainer's call.
+      skipped.push({
+        id: result.id,
+        reason: "stop tracking the files with `git rm -r --cached` by hand: " + (result.detail ?? result.hint),
+      });
+      continue;
+    }
     if (result.id === "gitignore-rules") {
       // Report-only: which paths a project ignores is the maintainer's call.
       skipped.push({
