@@ -21,6 +21,7 @@ export type CheckGroup =
   | "funding-links"
   | "report-contacts"
   | "gitignore-rules"
+  | "tracked-files"
   | "readme-links"
   | "readme-badges"
   | "managed-files";
@@ -499,6 +500,19 @@ export const CHECK_CATALOG: readonly CheckInfo[] = [
       "the root `.gitignore`: whether git would ignore `node_modules/example-pkg/index.js` and `.env`, using gitignore rules (comments, negation, directory-only and `**` patterns). Subdirectory `.gitignore` files and global excludes are not read",
     group: "gitignore-rules",
     runsWhen: "only when a root `.gitignore` exists (without one the `gitignore` check fails instead)",
+  },
+  {
+    id: "tracked-files",
+    title: "No tracked .env files or node_modules",
+    level: "recommended",
+    description:
+      "Git does not track local `.env` files or installed `node_modules`. Adding an ignore rule later does not untrack a file that is already in the git index.",
+    fixable: "no",
+    fix: "Report only: stop tracking the files with `git rm --cached`, ignore them, and rotate any secrets that were pushed.",
+    looksAt:
+      "the names of files in the git index (staged and committed) under the audited directory: `.env`, `.env.*` and `node_modules`. Templates such as `.env.example` are allowed. File contents are not read",
+    group: "tracked-files",
+    runsWhen: "only when the directory is inside a git work tree and git can list its tracked files",
   },
   {
     id: "readme-links",

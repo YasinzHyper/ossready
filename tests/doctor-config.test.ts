@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -155,6 +156,8 @@ describe("runDoctor with project config", () => {
     const dir = await makeTempDir();
     vi.spyOn(console, "log").mockImplementation(() => {});
     await initCommand(dir, { name: "cfg-lib", githubOwner: "YasinzHyper" });
+    // Every check applies, including the ones that need a git repository.
+    execFileSync("git", ["init", "--quiet"], { cwd: dir });
     await put(dir, ".ossreadyrc", JSON.stringify({ skip: ["funding", "citation"] }, null, 2));
     const report = await runDoctor(dir);
     expect(report.filter?.skip).toEqual(["funding", "citation"]);
@@ -191,6 +194,8 @@ describe("runDoctor with project config", () => {
     const dir = await makeTempDir();
     vi.spyOn(console, "log").mockImplementation(() => {});
     await initCommand(dir, { name: "nocfg", githubOwner: "YasinzHyper" });
+    // Every check applies, including the ones that need a git repository.
+    execFileSync("git", ["init", "--quiet"], { cwd: dir });
     await put(dir, ".ossreadyrc", JSON.stringify({ skip: ["funding"] }));
     const withCfg = await runDoctor(dir);
     expect(withCfg.total).toBe(CHECK_IDS.length - 1);

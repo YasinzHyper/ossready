@@ -5,6 +5,7 @@ import { formatCodeownersProblem } from "../utils/codeowners.js";
 import { formatContactProblem } from "../utils/contacts.js";
 import { formatFundingProblem } from "../utils/funding.js";
 import { formatLinkProblem } from "../utils/markdownLinks.js";
+import { formatTrackedFileProblem } from "../utils/trackedFiles.js";
 
 /**
  * SARIF 2.1.0 output for `ossready doctor --sarif`, so missing OSS-readiness
@@ -252,6 +253,16 @@ export function findingsFor(result: DoctorResult, report: DoctorReport): Finding
         message: `${gi.file} does not ignore ${g.label}, so ${g.why}. ${plainText(result.hint)}`,
         path: gi.file,
         key: `gitignore:${g.label}`,
+      }));
+    }
+  }
+  if (result.id === "tracked-files" && report.trackedFiles?.status === "checked") {
+    const tf = report.trackedFiles;
+    if (tf.problems.length) {
+      return tf.problems.map((p) => ({
+        message: formatTrackedFileProblem(p) + ". " + plainText(result.hint),
+        path: p.path,
+        key: "tracked-files:" + p.path,
       }));
     }
   }

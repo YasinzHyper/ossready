@@ -2,7 +2,7 @@
 
 # `ossready doctor` checks
 
-`ossready doctor` runs 44 checks, 8 required and 36 recommended. 19 of them always run. The other 25 run only when they apply: 13 `package.json` checks for npm publish readiness, `workflow-actions`, `workflow-permissions`, `workflow-injection`, `workflow-untrusted-checkout`, `dependabot-actions`, `codeowners-rules`, `funding-links`, `report-contacts`, `gitignore-rules`, `readme-links`, `readme-badges` and `managed-files`.
+`ossready doctor` runs 45 checks, 8 required and 37 recommended. 19 of them always run. The other 26 run only when they apply: 13 `package.json` checks for npm publish readiness, `workflow-actions`, `workflow-permissions`, `workflow-injection`, `workflow-untrusted-checkout`, `dependabot-actions`, `codeowners-rules`, `funding-links`, `report-contacts`, `gitignore-rules`, `tracked-files`, `readme-links`, `readme-badges` and `managed-files`.
 
 Required checks make `ossready doctor` exit with code 1 when they fail. Recommended checks are warnings that fail the run only with `--strict`. The Fix column says whether `ossready doctor --fix` can fix a failing check: yes, partial (only in some cases, see the check) or no (report only).
 
@@ -51,6 +51,7 @@ Print this catalogue in a terminal with `ossready doctor --list`, or as JSON wit
 | `funding-links`               | Funding links GitHub can show              | recommended | partial |
 | `report-contacts`             | Real reporting contacts                    | recommended | partial |
 | `gitignore-rules`             | .gitignore ignores dependencies and .env   | recommended | no      |
+| `tracked-files`               | No tracked .env files or node_modules      | recommended | no      |
 | `readme-links`                | README links resolve                       | recommended | no      |
 | `readme-badges`               | README badges                              | recommended | partial |
 | `managed-files`               | ossready-managed files up to date          | recommended | yes     |
@@ -384,6 +385,14 @@ Real reporting contacts (recommended). The Code of Conduct and security policy t
 - Looks at: the root `.gitignore`: whether git would ignore `node_modules/example-pkg/index.js` and `.env`, using gitignore rules (comments, negation, directory-only and `**` patterns). Subdirectory `.gitignore` files and global excludes are not read
 - Runs: only when a root `.gitignore` exists (without one the `gitignore` check fails instead)
 - Fix: no. Report only: add `node_modules/` and `.env` to the root `.gitignore`.
+
+### `tracked-files`
+
+No tracked .env files or node_modules (recommended). Git does not track local `.env` files or installed `node_modules`. Adding an ignore rule later does not untrack a file that is already in the git index.
+
+- Looks at: the names of files in the git index (staged and committed) under the audited directory: `.env`, `.env.*` and `node_modules`. Templates such as `.env.example` are allowed. File contents are not read
+- Runs: only when the directory is inside a git work tree and git can list its tracked files
+- Fix: no. Report only: stop tracking the files with `git rm --cached`, ignore them, and rotate any secrets that were pushed.
 
 ### `readme-links`
 

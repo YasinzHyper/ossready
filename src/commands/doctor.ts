@@ -22,6 +22,7 @@ import {
 import { findContactPlaceholders, formatContactProblem, type ContactProblem } from "../utils/contacts.js";
 import { analyzeFunding, formatFundingProblem, type FundingProblem } from "../utils/funding.js";
 import { gitignoreGaps, type GitignoreGap } from "../utils/gitignore.js";
+import { checkTrackedFiles, formatTrackedFileProblem, type TrackedFilesStatus } from "../utils/trackedFiles.js";
 import { checkMarkdownLinks, formatLinkProblem, type LinkProblem } from "../utils/markdownLinks.js";
 import { GITHUB_OWNER_RE } from "../utils/github.js";
 import {
@@ -294,6 +295,8 @@ export interface DoctorReport {
   reportContacts: ReportContactsStatus;
   /** Whether the gitignore-rules check ran (skipped without a root .gitignore) */
   gitignoreRules: GitignoreRulesStatus;
+  /** Whether the tracked-files check ran (skipped outside a git work tree) */
+  trackedFiles: TrackedFilesStatus;
   /** Whether the README-links check ran (skipped without a Markdown README) */
   readmeLinks: ReadmeLinksStatus;
   /** Whether the README badge check ran (skipped without a root README.md) */
@@ -648,6 +651,14 @@ export const GITIGNORE_RULES_CHECK: DoctorCheck = {
   scaffoldPath: ".gitignore",
   hint: "Add `node_modules/` and `.env` to `.gitignore` so installed dependencies and local secrets stay out of git.",
   group: "gitignore-rules",
+};
+
+/** Recommended check that runs only inside a git work tree. */
+export const TRACKED_FILES_CHECK: DoctorCheck = {
+  ...catalogued("tracked-files"),
+  scaffoldPath: ".gitignore",
+  hint: "Stop tracking them with `git rm -r --cached -- <path>` (local copies stay on disk) and add them to `.gitignore`. Rotate any secrets that were pushed: removing the file does not remove it from git history.",
+  group: "tracked-files",
 };
 
 /** Recommended check that runs only when the README is Markdown. */
@@ -1613,6 +1624,21 @@ export async function runDoctor(directory: string, options: RunDoctorOptions = {
     });
   }
 
+  let trackedFiles = await checkTrackedFiles(root);
+  if (trackedFiles.status === "checked") {
+    const ok = trackedFiles.problems.length === 0;
+    const shown = trackedFiles.problems.slice(0, 10).map(formatTrackedFileProblem);
+    const more = trackedFiles.problems.length - shown.length;
+    const count = String(trackedFiles.files) + (trackedFiles.files === 1 ? " tracked file" : " tracked files");
+    results.push({
+      ...TRACKED_FILES_CHECK,
+      ok,
+      ...(ok
+        ? { foundAt: count }
+        : { detail: shown.join("; ") + (more > 0 ? "; and " + String(more) + " more" : "") + ". " + TRACKED_FILES_CHECK.hint }),
+    });
+  }
+
   let readmeLinks = await checkReadmeLinks(root, results.find((r) => r.id === "readme")?.foundAt);
   if (readmeLinks.status === "checked") {
     const ok = readmeLinks.problems.length === 0;
@@ -1681,6 +1707,9 @@ export async function runDoctor(directory: string, options: RunDoctorOptions = {
   if (gitignoreRules.status === "checked" && !filtered.some((r) => r.group === "gitignore-rules")) {
     gitignoreRules = FILTERED_OUT;
   }
+  if (trackedFiles.status === "checked" && !filtered.some((r) => r.id === "tracked-files")) {
+    trackedFiles = FILTERED_OUT;
+  }
   if (readmeLinks.status === "checked" && !filtered.some((r) => r.group === "readme-links")) {
     readmeLinks = FILTERED_OUT;
   }
@@ -1705,6 +1734,7 @@ export async function runDoctor(directory: string, options: RunDoctorOptions = {
     fundingLinks,
     reportContacts,
     gitignoreRules,
+    trackedFiles,
     readmeLinks,
     readmeBadges,
     managedFiles,
@@ -1898,6 +1928,25 @@ export function formatDoctorReport(report: DoctorReport): string {
     lines.push("");
   }
 
+  const tf = report.trackedFiles;
+  if (tf?.status === "checked") {
+    lines.push("  Tracked files (git index, recommended):");
+    if (!tf.problems.length) {
+      const count = String(tf.files) + (tf.files === 1 ? " tracked file" : " tracked files");
+      lines.push("    ✔ " + TRACKED_FILES_CHECK.label + " (" + count + ")");
+    } else {
+      const n = tf.problems.length;
+      lines.push("    ⚠ " + TRACKED_FILES_CHECK.label + " — " + String(n) + (n === 1 ? " problem:" : " problems:"));
+      for (const p of tf.problems.slice(0, 10)) lines.push("      " + formatTrackedFileProblem(p));
+      if (n > 10) lines.push("      and " + String(n - 10) + " more");
+      lines.push("      " + TRACKED_FILES_CHECK.hint);
+    }
+    lines.push("");
+  } else if (tf?.status === "skipped") {
+    lines.push("  Tracked files: skipped — " + tf.reason);
+    lines.push("");
+  }
+
   const rl = report.readmeLinks;
   if (rl?.status === "checked") {
     lines.push(`  README links (${rl.file}, recommended):`);
@@ -2000,6 +2049,7 @@ const MARKDOWN_GROUPS: readonly [
     | "fundingLinks"
     | "reportContacts"
     | "gitignoreRules"
+    | "trackedFiles"
     | "readmeLinks"
     | "readmeBadges"
     | "managedFiles",
@@ -2013,6 +2063,7 @@ const MARKDOWN_GROUPS: readonly [
   ["Funding links (`funding-links`)", "fundingLinks"],
   ["Reporting contacts (`report-contacts`)", "reportContacts"],
   [".gitignore rules (`gitignore-rules`)", "gitignoreRules"],
+  ["Tracked files (`tracked-files`)", "trackedFiles"],
   ["README links (`readme-links`)", "readmeLinks"],
   ["README badges (`readme-badges`)", "readmeBadges"],
   ["ossready-managed files (`managed-files`)", "managedFiles"],

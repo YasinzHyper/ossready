@@ -22,6 +22,7 @@ import {
   FUNDING_LINKS_CHECK,
   REPORT_CONTACTS_CHECK,
   GITIGNORE_RULES_CHECK,
+  TRACKED_FILES_CHECK,
   README_LINKS_CHECK,
 } from "../src/commands/doctor.js";
 import { FIX_FILES } from "../src/commands/fix.js";
@@ -41,6 +42,7 @@ const DOCTOR_ORDER = [
   FUNDING_LINKS_CHECK,
   REPORT_CONTACTS_CHECK,
   GITIGNORE_RULES_CHECK,
+  TRACKED_FILES_CHECK,
   README_LINKS_CHECK,
   README_BADGES_CHECK,
   MANAGED_FILES_CHECK,
@@ -54,7 +56,7 @@ afterEach(() => {
 describe("doctor check catalogue (src/checks.ts)", () => {
   it("lists every doctor check once, in report order", () => {
     expect(CHECK_CATALOG.map((c) => c.id)).toEqual(DOCTOR_ORDER.map((c) => c.id));
-    expect(new Set(CHECK_CATALOG.map((c) => c.id)).size).toBe(44);
+    expect(new Set(CHECK_CATALOG.map((c) => c.id)).size).toBe(45);
   });
 
   it("is where doctor takes each check's label, level and group from", () => {
@@ -99,9 +101,9 @@ describe("doctor check catalogue (src/checks.ts)", () => {
 describe("ossready doctor --list", () => {
   it("prints every check with its title, level, --fix support and what it looks at", () => {
     const text = formatCheckList();
-    expect(text).toContain("ossready doctor checks (44)");
+    expect(text).toContain("ossready doctor checks (45)");
     expect(text).toContain("Required (8):");
-    expect(text).toContain("Recommended (36):");
+    expect(text).toContain("Recommended (37):");
     for (const c of CHECK_CATALOG) {
       expect(text).toContain(`${c.id} — ${c.title} [--fix: ${c.fixable}]`);
     }
@@ -120,7 +122,7 @@ describe("ossready doctor --list", () => {
       total: number;
       checks: { id: string; fixable: string; runsWhen: string; group?: string }[];
     };
-    expect(parsed.total).toBe(44);
+    expect(parsed.total).toBe(45);
     expect(parsed.checks).toEqual(checkList());
     expect(parsed.checks.map((c) => c.id)).toEqual(CHECK_CATALOG.map((c) => c.id));
     expect(parsed.checks.find((c) => c.id === "readme")).toMatchObject({
@@ -148,11 +150,11 @@ describe("ossready doctor --list", () => {
 });
 
 describe("doctor results are unchanged by the catalogue", () => {
-  it("reports ossready's own checks in catalogue order (44/44)", async () => {
+  it("reports ossready's own checks in catalogue order (45/45)", async () => {
     const report = await runDoctor(repoRoot);
     expect(report.results.map((r) => r.id)).toEqual(CHECK_CATALOG.map((c) => c.id));
-    expect(report.passed).toBe(44);
-    expect(report.total).toBe(44);
+    expect(report.passed).toBe(45);
+    expect(report.total).toBe(45);
   });
 
   it("keeps catalogue-only fields out of the results", async () => {
