@@ -2,7 +2,7 @@
 
 # `ossready doctor` checks
 
-`ossready doctor` runs 45 checks, 8 required and 37 recommended. 19 of them always run. The other 26 run only when they apply: 13 `package.json` checks for npm publish readiness, `workflow-actions`, `workflow-permissions`, `workflow-injection`, `workflow-untrusted-checkout`, `dependabot-actions`, `codeowners-rules`, `funding-links`, `report-contacts`, `gitignore-rules`, `tracked-files`, `readme-links`, `readme-badges` and `managed-files`.
+`ossready doctor` runs 46 checks, 8 required and 38 recommended. 19 of them always run. The other 27 run only when they apply: 13 `package.json` checks for npm publish readiness, `workflow-actions`, `workflow-permissions`, `workflow-injection`, `workflow-untrusted-checkout`, `dependabot-actions`, `codeowners-rules`, `funding-links`, `issue-template-rules`, `report-contacts`, `gitignore-rules`, `tracked-files`, `readme-links`, `readme-badges` and `managed-files`.
 
 Required checks make `ossready doctor` exit with code 1 when they fail. Recommended checks are warnings that fail the run only with `--strict`. The Fix column says whether `ossready doctor --fix` can fix a failing check: yes, partial (only in some cases, see the check) or no (report only).
 
@@ -49,6 +49,7 @@ Print this catalogue in a terminal with `ossready doctor --list`, or as JSON wit
 | `dependabot-actions`          | Dependabot updates for GitHub Actions      | recommended | no      |
 | `codeowners-rules`            | CODEOWNERS rules GitHub can apply          | recommended | partial |
 | `funding-links`               | Funding links GitHub can show              | recommended | partial |
+| `issue-template-rules`        | Issue templates GitHub can show            | recommended | no      |
 | `report-contacts`             | Real reporting contacts                    | recommended | partial |
 | `gitignore-rules`             | .gitignore ignores dependencies and .env   | recommended | no      |
 | `tracked-files`               | No tracked .env files or node_modules      | recommended | no      |
@@ -369,6 +370,14 @@ Funding links GitHub can show (recommended). The funding file lists at least one
 - Looks at: the `.github/FUNDING.yml` the `funding` check found: no platform with a value, keys GitHub does not support (`paypal`, `Github`), repeated keys, more than four `github` / `custom` values or more than one for other platforms, template placeholders (`YOUR_GITHUB_USERNAME`, `USERNAME`), malformed GitHub usernames (`@octocat`), `custom` links that are not full `http(s)://` URLs, Tidelift values without `platform-name/package-name`, and lines that are not `platform: value`
 - Runs: only when `.github/FUNDING.yml` or `.yaml` exists (without one the `funding` check fails instead)
 - Fix: partial. Adds `github: [owner]` to a funding file with no platforms (ossready's no-owner placeholder is rewritten as the owner template) when the GitHub owner is known; other problems are left for you to fix.
+
+### `issue-template-rules`
+
+Issue templates GitHub can show (recommended). Every issue template in `.github/ISSUE_TEMPLATE/` is one GitHub can list in the New issue chooser. GitHub silently leaves out issue forms and Markdown templates it cannot read, and cannot use a malformed `config.yml`, while the `issue-templates` check still passes.
+
+- Looks at: the `.yml` / `.yaml` issue forms, `.md` templates and `config.yml` directly in `.github/ISSUE_TEMPLATE/`: forms need a non-empty `name` (longer than 3 characters), `description` and `body`, only allowed top-level keys, at least one non-`markdown` field, a supported `type` and a `label` (`value` for `markdown`) on each field, and unique, valid `id`s; Markdown templates need front matter with `name` and `about`; template names must be unique; `config.yml` needs a boolean `blank_issues_enabled` and `name`, an http(s) `url` and `about` on each contact link
+- Runs: only when `.github/ISSUE_TEMPLATE/` has a template or `config.yml` (without a template the `issue-templates` check fails instead)
+- Fix: no. Report only: add the missing keys or fields GitHub needs to each template and to `config.yml`.
 
 ### `report-contacts`
 

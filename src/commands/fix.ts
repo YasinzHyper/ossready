@@ -509,6 +509,14 @@ export async function planFix(
       skipped.push({ id: result.id, reason: `create the missing files or fix the README links: ${result.detail ?? result.hint}` });
       continue;
     }
+    if (result.id === "issue-template-rules") {
+      // Report-only: what a project's templates ask for is the maintainer's call.
+      skipped.push({
+        id: result.id,
+        reason: `fix the issue templates by hand so GitHub can show them: ${result.detail ?? result.hint}`,
+      });
+      continue;
+    }
     if (result.id === "tracked-files") {
       // Report-only: changing the git index and rotating secrets is the maintainer's call.
       skipped.push({
