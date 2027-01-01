@@ -19,6 +19,7 @@ export type CheckGroup =
   | "workflow-actions"
   | "codeowners-rules"
   | "funding-links"
+  | "issue-template-rules"
   | "report-contacts"
   | "gitignore-rules"
   | "tracked-files"
@@ -473,6 +474,19 @@ export const CHECK_CATALOG: readonly CheckInfo[] = [
       "the `.github/FUNDING.yml` the `funding` check found: no platform with a value, keys GitHub does not support (`paypal`, `Github`), repeated keys, more than four `github` / `custom` values or more than one for other platforms, template placeholders (`YOUR_GITHUB_USERNAME`, `USERNAME`), malformed GitHub usernames (`@octocat`), `custom` links that are not full `http(s)://` URLs, Tidelift values without `platform-name/package-name`, and lines that are not `platform: value`",
     group: "funding-links",
     runsWhen: "only when `.github/FUNDING.yml` or `.yaml` exists (without one the `funding` check fails instead)",
+  },
+  {
+    id: "issue-template-rules",
+    title: "Issue templates GitHub can show",
+    level: "recommended",
+    description:
+      "Every issue template in `.github/ISSUE_TEMPLATE/` is one GitHub can list in the New issue chooser. GitHub silently leaves out issue forms and Markdown templates it cannot read, and cannot use a malformed `config.yml`, while the `issue-templates` check still passes.",
+    fixable: "no",
+    fix: "Report only: add the missing keys or fields GitHub needs to each template and to `config.yml`.",
+    looksAt:
+      "the `.yml` / `.yaml` issue forms, `.md` templates and `config.yml` directly in `.github/ISSUE_TEMPLATE/`: forms need a non-empty `name` (longer than 3 characters), `description` and `body`, only allowed top-level keys, at least one non-`markdown` field, a supported `type` and a `label` (`value` for `markdown`) on each field, and unique, valid `id`s; Markdown templates need front matter with `name` and `about`; template names must be unique; `config.yml` needs a boolean `blank_issues_enabled` and `name`, an http(s) `url` and `about` on each contact link",
+    group: "issue-template-rules",
+    runsWhen: "only when `.github/ISSUE_TEMPLATE/` has a template or `config.yml` (without a template the `issue-templates` check fails instead)",
   },
   {
     id: "report-contacts",

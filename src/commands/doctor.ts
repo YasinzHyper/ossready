@@ -22,6 +22,11 @@ import {
 import { findContactPlaceholders, formatContactProblem, type ContactProblem } from "../utils/contacts.js";
 import { analyzeFunding, formatFundingProblem, type FundingProblem } from "../utils/funding.js";
 import { gitignoreGaps, type GitignoreGap } from "../utils/gitignore.js";
+import {
+  checkIssueTemplateRules,
+  formatIssueTemplateProblem,
+  type IssueTemplateRulesStatus,
+} from "../utils/issueTemplates.js";
 import { checkTrackedFiles, formatTrackedFileProblem, type TrackedFilesStatus } from "../utils/trackedFiles.js";
 import { checkMarkdownLinks, formatLinkProblem, type LinkProblem } from "../utils/markdownLinks.js";
 import { GITHUB_OWNER_RE } from "../utils/github.js";
@@ -291,6 +296,8 @@ export interface DoctorReport {
   codeownersRules: CodeownersRulesStatus;
   /** Whether the funding-links check ran (skipped without a FUNDING.yml) */
   fundingLinks: FundingLinksStatus;
+  /** Whether the issue-template-rules check ran (skipped without templates in .github/ISSUE_TEMPLATE) */
+  issueTemplateRules: IssueTemplateRulesStatus;
   /** Whether the reporting-contacts check ran (skipped without a Code of Conduct or security policy) */
   reportContacts: ReportContactsStatus;
   /** Whether the gitignore-rules check ran (skipped without a root .gitignore) */
@@ -571,7 +578,8 @@ const CHECKS: CheckDef[] = [
  * The npm publish-readiness checks are listed separately in `PACKAGE_JSON_CHECKS`,
  * the GitHub Actions version check in `WORKFLOW_ACTIONS_CHECK`, the
  * CODEOWNERS rules check in `CODEOWNERS_RULES_CHECK`, the funding-links check
- * in `FUNDING_LINKS_CHECK`, the reporting-contacts
+ * in `FUNDING_LINKS_CHECK`, the issue-template-rules check in
+ * `ISSUE_TEMPLATE_RULES_CHECK`, the reporting-contacts
  * check in `REPORT_CONTACTS_CHECK`, the README
  * badge check in `README_BADGES_CHECK`, and the managed-files check in
  * `MANAGED_FILES_CHECK`. Every check's id, label and level come from the
@@ -635,6 +643,14 @@ export const FUNDING_LINKS_CHECK: DoctorCheck = {
   scaffoldPath: ".github/FUNDING.yml",
   hint: "List at least one platform GitHub supports with your account, e.g. `github: [octocat]` or `custom: [\"https://www.paypal.me/octocat\"]` (`ossready doctor --fix --github-owner <you>` adds `github: [<you>]` to a file with none).",
   group: "funding-links",
+};
+
+/** Recommended check that runs only when `.github/ISSUE_TEMPLATE/` has a template or config. */
+export const ISSUE_TEMPLATE_RULES_CHECK: DoctorCheck = {
+  ...catalogued("issue-template-rules"),
+  scaffoldPath: ".github/ISSUE_TEMPLATE/bug_report.yml",
+  hint: "GitHub leaves templates it cannot read out of the New issue chooser: give each issue form a `name` (more than 3 characters), `description` and a `body` with at least one input field (`textarea`, `input`, `dropdown`, `checkboxes` or `upload`), start each Markdown template with `---` front matter holding `name` and `about`, and give each `config.yml` contact link a `name`, an `https://` `url` and `about`.",
+  group: "issue-template-rules",
 };
 
 /** Recommended check that runs only when a Code of Conduct or security policy exists. */
@@ -1597,6 +1613,21 @@ export async function runDoctor(directory: string, options: RunDoctorOptions = {
     });
   }
 
+  let issueTemplateRules = await checkIssueTemplateRules(root);
+  if (issueTemplateRules.status === "checked") {
+    const ok = issueTemplateRules.problems.length === 0;
+    const files = issueTemplateRules.templates.length + (issueTemplateRules.config ? 1 : 0);
+    results.push({
+      ...ISSUE_TEMPLATE_RULES_CHECK,
+      ok,
+      ...(ok
+        ? { foundAt: `${issueTemplateRules.dir} (${files} file${files === 1 ? "" : "s"})` }
+        : {
+            detail: `${issueTemplateRules.problems.map(formatIssueTemplateProblem).join("; ")}. ${ISSUE_TEMPLATE_RULES_CHECK.hint}`,
+          }),
+    });
+  }
+
   const contactFiles = ["code-of-conduct", "security"]
     .map((id) => results.find((r) => r.id === id)?.foundAt)
     .filter((f): f is string => Boolean(f));
@@ -1701,6 +1732,9 @@ export async function runDoctor(directory: string, options: RunDoctorOptions = {
   if (fundingLinks.status === "checked" && !filtered.some((r) => r.group === "funding-links")) {
     fundingLinks = FILTERED_OUT;
   }
+  if (issueTemplateRules.status === "checked" && !filtered.some((r) => r.group === "issue-template-rules")) {
+    issueTemplateRules = FILTERED_OUT;
+  }
   if (reportContacts.status === "checked" && !filtered.some((r) => r.group === "report-contacts")) {
     reportContacts = FILTERED_OUT;
   }
@@ -1732,6 +1766,7 @@ export async function runDoctor(directory: string, options: RunDoctorOptions = {
     workflowActions,
     codeownersRules,
     fundingLinks,
+    issueTemplateRules,
     reportContacts,
     gitignoreRules,
     trackedFiles,
@@ -1894,6 +1929,24 @@ export function formatDoctorReport(report: DoctorReport): string {
     lines.push("");
   }
 
+  const it = report.issueTemplateRules;
+  if (it?.status === "checked") {
+    lines.push(`  Issue templates (${it.dir}, recommended):`);
+    if (!it.problems.length) {
+      const files = it.templates.length + (it.config ? 1 : 0);
+      lines.push(`    ✔ ${ISSUE_TEMPLATE_RULES_CHECK.label} (${files} file${files === 1 ? "" : "s"})`);
+    } else {
+      const n = it.problems.length;
+      lines.push(`    ⚠ ${ISSUE_TEMPLATE_RULES_CHECK.label} — ${n} problem${n === 1 ? "" : "s"}:`);
+      for (const p of it.problems) lines.push(`      ${formatIssueTemplateProblem(p)}`);
+      lines.push(`      ${ISSUE_TEMPLATE_RULES_CHECK.hint}`);
+    }
+    lines.push("");
+  } else if (it?.status === "skipped") {
+    lines.push(`  Issue templates: skipped — ${it.reason}`);
+    lines.push("");
+  }
+
   const rc = report.reportContacts;
   if (rc?.status === "checked") {
     lines.push(`  Reporting contacts (${rc.files.join(", ")}, recommended):`);
@@ -2047,6 +2100,7 @@ const MARKDOWN_GROUPS: readonly [
     | "workflowActions"
     | "codeownersRules"
     | "fundingLinks"
+    | "issueTemplateRules"
     | "reportContacts"
     | "gitignoreRules"
     | "trackedFiles"
@@ -2061,6 +2115,7 @@ const MARKDOWN_GROUPS: readonly [
   ],
   ["CODEOWNERS rules (`codeowners-rules`)", "codeownersRules"],
   ["Funding links (`funding-links`)", "fundingLinks"],
+  ["Issue templates (`issue-template-rules`)", "issueTemplateRules"],
   ["Reporting contacts (`report-contacts`)", "reportContacts"],
   [".gitignore rules (`gitignore-rules`)", "gitignoreRules"],
   ["Tracked files (`tracked-files`)", "trackedFiles"],
