@@ -52,7 +52,7 @@ describe("ossready dogfoods its own scaffold", () => {
     expect(report.passed).toBe(report.total);
   });
 
-  it("runs the package.json, workflow-actions, workflow-permissions, workflow-injection, workflow-untrusted-checkout, dependabot-actions, codeowners-rules, funding-links, issue-template-rules, report-contacts, gitignore-rules, tracked-files, readme-links, readme-badges, and managed-files checks on itself (46/46)", async () => {
+  it("runs the package.json, workflow-actions, workflow-permissions, workflow-injection, workflow-untrusted-checkout, dependabot-actions, codeowners-rules, funding-links, issue-template-rules, dependabot-rules, report-contacts, gitignore-rules, tracked-files, readme-links, readme-badges, and managed-files checks on itself (47/47)", async () => {
     const report = await runDoctor(repoRoot);
     expect(report.packageJson).toEqual({ status: "checked" });
     expect(report.results.filter((r) => r.group === "package-json").map((r) => r.id)).toEqual(
@@ -97,6 +97,15 @@ describe("ossready dogfoods its own scaffold", () => {
     expect(report.results.filter((r) => r.group === "issue-template-rules").map((r) => r.id)).toEqual([
       "issue-template-rules",
     ]);
+    expect(report.dependabotRules).toEqual({
+      status: "checked",
+      file: ".github/dependabot.yml",
+      updates: 2,
+      problems: [],
+    });
+    expect(report.results.filter((r) => r.group === "dependabot-rules").map((r) => r.id)).toEqual([
+      "dependabot-rules",
+    ]);
     expect(report.reportContacts).toEqual({
       status: "checked",
       files: ["CODE_OF_CONDUCT.md", "SECURITY.md"],
@@ -115,8 +124,8 @@ describe("ossready dogfoods its own scaffold", () => {
     expect(report.results.filter((r) => r.group === "managed-files").map((r) => r.id)).toEqual([
       "managed-files",
     ]);
-    expect(report.total).toBe(DOCTOR_CHECKS.length + PACKAGE_JSON_CHECKS.length + 14);
-    expect(report.total).toBe(46);
+    expect(report.total).toBe(DOCTOR_CHECKS.length + PACKAGE_JSON_CHECKS.length + 15);
+    expect(report.total).toBe(47);
   });
 
   it("passes `ossready sync` (a dry run with nothing pending)", async () => {

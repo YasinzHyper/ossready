@@ -5,6 +5,7 @@ import { formatCodeownersProblem } from "../utils/codeowners.js";
 import { formatContactProblem } from "../utils/contacts.js";
 import { formatFundingProblem } from "../utils/funding.js";
 import { formatIssueTemplateProblem } from "../utils/issueTemplates.js";
+import { formatDependabotProblem } from "../utils/dependabot.js";
 import { formatLinkProblem } from "../utils/markdownLinks.js";
 import { formatTrackedFileProblem } from "../utils/trackedFiles.js";
 
@@ -229,6 +230,15 @@ export function findingsFor(result: DoctorResult, report: DoctorReport): Finding
   if (result.id === "issue-template-rules" && report.issueTemplateRules?.status === "checked") {
     const out: Finding[] = report.issueTemplateRules.problems.map((p) => ({
       message: `${plainText(formatIssueTemplateProblem(p))}. ${plainText(result.hint)}`,
+      path: p.file,
+      ...(p.line !== undefined ? { line: p.line } : {}),
+      key: `${p.kind}:${p.file}:${p.line ?? 0}:${p.message}`,
+    }));
+    if (out.length) return out;
+  }
+  if (result.id === "dependabot-rules" && report.dependabotRules?.status === "checked") {
+    const out: Finding[] = report.dependabotRules.problems.map((p) => ({
+      message: `${plainText(formatDependabotProblem(p))}. ${plainText(result.hint)}`,
       path: p.file,
       ...(p.line !== undefined ? { line: p.line } : {}),
       key: `${p.kind}:${p.file}:${p.line ?? 0}:${p.message}`,

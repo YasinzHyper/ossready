@@ -517,6 +517,14 @@ export async function planFix(
       });
       continue;
     }
+    if (result.id === "dependabot-rules") {
+      // Report-only: which dependencies to update and when is the maintainer's call.
+      skipped.push({
+        id: result.id,
+        reason: `fix the Dependabot config by hand so GitHub can run it: ${result.detail ?? result.hint}`,
+      });
+      continue;
+    }
     if (result.id === "tracked-files") {
       // Report-only: changing the git index and rotating secrets is the maintainer's call.
       skipped.push({

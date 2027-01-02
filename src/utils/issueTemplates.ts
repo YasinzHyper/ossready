@@ -99,7 +99,7 @@ function stripComment(line: string): string {
   return line;
 }
 
-function unquote(value: string): string {
+export function unquote(value: string): string {
   const v = value.trim();
   if (v.length >= 2 && ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'")))) {
     return v.slice(1, -1);
@@ -107,7 +107,7 @@ function unquote(value: string): string {
   return v;
 }
 
-interface Line {
+export interface Line {
   /** 1-based line number */
   no: number;
   indent: number;
@@ -116,7 +116,7 @@ interface Line {
 }
 
 /** Non-blank, non-comment lines with their indentation. */
-function yamlLines(text: string): Line[] {
+export function yamlLines(text: string): Line[] {
   const out: Line[] = [];
   text
     .replace(/^\uFEFF/, "")
@@ -131,7 +131,7 @@ function yamlLines(text: string): Line[] {
 
 const KEY_RE = /^("[^"]*"|'[^']*'|[^\s"'#:{}[\],&*!|>%@\x60-][^:]*?|-[^\s:][^:]*?)\s*:(?:\s+(.*))?$/;
 
-interface Entry {
+export interface Entry {
   key: string;
   line: number;
   /** Inline value after the colon (comment stripped), or "" */
@@ -141,7 +141,7 @@ interface Entry {
 }
 
 /** The `key: value` entries at `indent` in `lines`, with the lines nested under each. */
-function mappingAt(lines: Line[], indent: number): Entry[] {
+export function mappingAt(lines: Line[], indent: number): Entry[] {
   const out: Entry[] = [];
   for (const l of lines) {
     const m = l.indent === indent && !l.text.startsWith("- ") && l.text !== "-" ? KEY_RE.exec(l.text) : null;
