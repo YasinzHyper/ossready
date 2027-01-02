@@ -162,7 +162,8 @@ describe("doctor managed-files check", () => {
     const unmarked = await runDoctor(dir);
     expect(unmarked.managedFiles.status).toBe("skipped");
     expect(unmarked.results.some((r) => r.id === "managed-files")).toBe(false);
-    expect(unmarked.total).toBe(DOCTOR_CHECKS.length);
+    // An existing Dependabot config also runs the dependabot-rules check.
+    expect(unmarked.total).toBe(DOCTOR_CHECKS.length + 1);
     expect(formatDoctorReport(unmarked)).toContain(
       "ossready-managed files: skipped — no files carry the ossready marker line",
     );

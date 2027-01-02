@@ -2,7 +2,7 @@
 
 # `ossready doctor` checks
 
-`ossready doctor` runs 46 checks, 8 required and 38 recommended. 19 of them always run. The other 27 run only when they apply: 13 `package.json` checks for npm publish readiness, `workflow-actions`, `workflow-permissions`, `workflow-injection`, `workflow-untrusted-checkout`, `dependabot-actions`, `codeowners-rules`, `funding-links`, `issue-template-rules`, `report-contacts`, `gitignore-rules`, `tracked-files`, `readme-links`, `readme-badges` and `managed-files`.
+`ossready doctor` runs 47 checks, 8 required and 39 recommended. 19 of them always run. The other 28 run only when they apply: 13 `package.json` checks for npm publish readiness, `workflow-actions`, `workflow-permissions`, `workflow-injection`, `workflow-untrusted-checkout`, `dependabot-actions`, `codeowners-rules`, `funding-links`, `issue-template-rules`, `dependabot-rules`, `report-contacts`, `gitignore-rules`, `tracked-files`, `readme-links`, `readme-badges` and `managed-files`.
 
 Required checks make `ossready doctor` exit with code 1 when they fail. Recommended checks are warnings that fail the run only with `--strict`. The Fix column says whether `ossready doctor --fix` can fix a failing check: yes, partial (only in some cases, see the check) or no (report only).
 
@@ -50,6 +50,7 @@ Print this catalogue in a terminal with `ossready doctor --list`, or as JSON wit
 | `codeowners-rules`            | CODEOWNERS rules GitHub can apply          | recommended | partial |
 | `funding-links`               | Funding links GitHub can show              | recommended | partial |
 | `issue-template-rules`        | Issue templates GitHub can show            | recommended | no      |
+| `dependabot-rules`            | Dependabot config GitHub can run           | recommended | no      |
 | `report-contacts`             | Real reporting contacts                    | recommended | partial |
 | `gitignore-rules`             | .gitignore ignores dependencies and .env   | recommended | no      |
 | `tracked-files`               | No tracked .env files or node_modules      | recommended | no      |
@@ -378,6 +379,14 @@ Issue templates GitHub can show (recommended). Every issue template in `.github/
 - Looks at: the `.yml` / `.yaml` issue forms, `.md` templates and `config.yml` directly in `.github/ISSUE_TEMPLATE/`: forms need a non-empty `name` (longer than 3 characters), `description` and `body`, only allowed top-level keys, at least one non-`markdown` field, a supported `type` and a `label` (`value` for `markdown`) on each field, and unique, valid `id`s; Markdown templates need front matter with `name` and `about`; template names must be unique; `config.yml` needs a boolean `blank_issues_enabled` and `name`, an http(s) `url` and `about` on each contact link
 - Runs: only when `.github/ISSUE_TEMPLATE/` has a template or `config.yml` (without a template the `issue-templates` check fails instead)
 - Fix: no. Report only: add the missing keys or fields GitHub needs to each template and to `config.yml`.
+
+### `dependabot-rules`
+
+Dependabot config GitHub can run (recommended). The Dependabot configuration is one GitHub can run. GitHub rejects or ignores configurations with a missing or invalid `version`, `updates`, `package-ecosystem`, directory or schedule, while the `dependabot` check still passes.
+
+- Looks at: `.github/dependabot.yml` or `.github/dependabot.yaml`: `version: 2`, a non-empty `updates` list, only known top-level keys, and for each entry a supported `package-ecosystem`, exactly one of `directory` or `directories`, a supported `schedule.interval` (`cron` needs `cronjob`), an optional valid `schedule.day`, and no duplicate ecosystem, directory and target-branch combination
+- Runs: only when `.github/dependabot.yml` or `.yaml` exists (without one the `dependabot` check fails instead)
+- Fix: no. Report only: correct the reported lines in `.github/dependabot.yml` or `.github/dependabot.yaml` by hand.
 
 ### `report-contacts`
 

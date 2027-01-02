@@ -20,6 +20,7 @@ export type CheckGroup =
   | "codeowners-rules"
   | "funding-links"
   | "issue-template-rules"
+  | "dependabot-rules"
   | "report-contacts"
   | "gitignore-rules"
   | "tracked-files"
@@ -487,6 +488,17 @@ export const CHECK_CATALOG: readonly CheckInfo[] = [
       "the `.yml` / `.yaml` issue forms, `.md` templates and `config.yml` directly in `.github/ISSUE_TEMPLATE/`: forms need a non-empty `name` (longer than 3 characters), `description` and `body`, only allowed top-level keys, at least one non-`markdown` field, a supported `type` and a `label` (`value` for `markdown`) on each field, and unique, valid `id`s; Markdown templates need front matter with `name` and `about`; template names must be unique; `config.yml` needs a boolean `blank_issues_enabled` and `name`, an http(s) `url` and `about` on each contact link",
     group: "issue-template-rules",
     runsWhen: "only when `.github/ISSUE_TEMPLATE/` has a template or `config.yml` (without a template the `issue-templates` check fails instead)",
+  },
+  {
+    id: "dependabot-rules",
+    title: "Dependabot config GitHub can run",
+    level: "recommended",
+    description: "The Dependabot configuration is one GitHub can run. GitHub rejects or ignores configurations with a missing or invalid `version`, `updates`, `package-ecosystem`, directory or schedule, while the `dependabot` check still passes.",
+    fixable: "no",
+    fix: "Report only: correct the reported lines in `.github/dependabot.yml` or `.github/dependabot.yaml` by hand.",
+    looksAt: "`.github/dependabot.yml` or `.github/dependabot.yaml`: `version: 2`, a non-empty `updates` list, only known top-level keys, and for each entry a supported `package-ecosystem`, exactly one of `directory` or `directories`, a supported `schedule.interval` (`cron` needs `cronjob`), an optional valid `schedule.day`, and no duplicate ecosystem, directory and target-branch combination",
+    group: "dependabot-rules",
+    runsWhen: "only when `.github/dependabot.yml` or `.yaml` exists (without one the `dependabot` check fails instead)",
   },
   {
     id: "report-contacts",
